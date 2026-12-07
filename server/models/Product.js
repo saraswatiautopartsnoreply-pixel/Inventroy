@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { productSearchTerms } from '../utils/productSearch.js';
 
 const locationSchema = new mongoose.Schema({
   warehouse: { type: String, default: '', validate: { validator: (value) => !value || ['KG', 'SPB', 'BG', 'PB'].includes(value) }, index: true },
@@ -13,6 +14,8 @@ const productSchema = new mongoose.Schema({
   sku: { type: String, required: true, unique: true, trim: true, uppercase: true, maxlength: 80 },
   brand: { type: String, required: true, trim: true, maxlength: 100 },
   category: { type: String, trim: true, maxlength: 100, default: 'General' },
+  carType: { type: String, enum: ['', 'Diesel', 'Petrol', 'EV'], default: '' },
+  searchTerms: { type: [String], default: [] },
   unit: { type: String, trim: true, uppercase: true, maxlength: 20, default: 'PCS' },
   vehicleFitment: { type: [{ make: String, model: String, yearFrom: Number, yearTo: Number, engine: String }], default: [] },
   oe: { type: [String], default: [], index: true },
@@ -28,5 +31,9 @@ const productSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false, strict: 'throw' });
 
 productSchema.index({ name: 'text', brand: 'text', sku: 'text', oe: 'text', barcode: 'text' });
+productSchema.index({ searchTerms: 1 }, { name: 'product_search_terms_idx' });
+productSchema.pre('validate', function updateSearchTerms() {
+  this.searchTerms = productSearchTerms(this);
+});
 
 export const Product = mongoose.models.Product || mongoose.model('Product', productSchema);

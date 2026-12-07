@@ -11,6 +11,7 @@
     "seed:demo": "node server/seed.js",
     "migrate:categories": "node server/migrations/backfill-product-categories.js",
     "migrate:product-ids": "node server/migrations/migrate-product-numbers.js",
+    "migrate:product-search-index": "node server/migrations/build-product-search-index.js",
     "migrate:clear-product-names": "node server/migrations/clear-product-names.js",
     "migrate:packing-media": "node server/migrations/migrate-packing-media-to-backblaze.js",
     "build": "vite build",
@@ -21,6 +22,8 @@
     "node": ">=22.12.0 <23"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.1.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",

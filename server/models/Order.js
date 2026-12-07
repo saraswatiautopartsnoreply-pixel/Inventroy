@@ -13,6 +13,7 @@ const orderLineSchema = new mongoose.Schema({
   gstIncluded: { type: Boolean, default: false },
   gstRate: { type: Number, min: 0 },
   gstAmount: { type: Number, min: 0, default: 0 },
+  complimentarySale: { type: Boolean, default: false },
   backorderedQuantity: { type: Number, min: 0, default: 0 },
   allocations: [{ warehouse: String, rack: String, quantity: Number }],
 }, { _id: false });
@@ -50,5 +51,6 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ 'items.productId': 1, createdAt: -1 });
 
 export const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);

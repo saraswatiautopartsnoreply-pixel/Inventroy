@@ -9,6 +9,10 @@ const userSchema = new mongoose.Schema({
   warehouse: { type: String, enum: ['KG', 'SPB', 'BG', 'PB'], default: undefined },
   approved: { type: Boolean, default: true },
   active: { type: Boolean, default: true },
+  activeSessionId: { type: String, default: null },
+  sessionExpiresAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });
+
+userSchema.index({ activeSessionId: 1 });
 
 export const User = mongoose.models.User || mongoose.model('User', userSchema);

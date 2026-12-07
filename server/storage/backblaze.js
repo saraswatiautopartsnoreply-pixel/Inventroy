@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const API_ROOT = 'https://api.backblazeb2.com/b2api/v3';
+const API_ROOT = 'https://api.backblazeb2.com/b2api/v4';
 let authorization;
 let authorizationExpiresAt = 0;
 
@@ -20,7 +20,10 @@ async function getAuthorization(force = false) {
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`Backblaze authorization failed (${response.status}). Check the bucket-restricted app key and its capabilities.`);
-  authorization = await response.json();
+  const result = await response.json();
+  // Backblaze returns the storage API URLs under apiInfo.storageApi.
+  // Flatten them so upload/download helpers can use a consistent shape.
+  authorization = { ...result, ...(result.apiInfo?.storageApi || {}) };
   authorizationExpiresAt = Date.now() + 20 * 60 * 60 * 1000;
   return authorization;
 }

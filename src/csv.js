@@ -39,7 +39,7 @@ export function parseProductCsv(source) {
     let product = grouped.get(groupKey);
     if (!product) {
       product = {
-        ...(id ? { id } : {}), sku, name: value(row, 'name'), brand: value(row, 'brand'), category: value(row, 'category') || 'General', unit: (value(row, 'unit') || value(row, 'uom') || 'PCS').toUpperCase(),
+        ...(id ? { id } : {}), sku, name: value(row, 'name'), brand: value(row, 'brand'), category: value(row, 'category') || 'General', carType: value(row, 'cartype'), unit: (value(row, 'unit') || value(row, 'uom') || 'PCS').toUpperCase(),
         oe: value(row, 'oe').split(/[|;]/).map((item) => item.trim()).filter(Boolean), barcode: value(row, 'barcode'),
         price: Number(value(row, 'price')) || 0, priceIncludesGst: ['true', 'yes', '1'].includes(value(row, 'priceincludesgst').toLowerCase()), cost: Number(value(row, 'cost')) || 0, reorderPoint: Number(value(row, 'reorderpoint')) || 0,
         vehicleFitment: [], locations: [], row: rowIndex + 2, providedFields: headers,

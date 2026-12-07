@@ -9,9 +9,10 @@ const userSessionSchema = new mongoose.Schema({
   warehouse: { type: String, default: '' },
   loginAt: { type: Date, default: Date.now, index: true },
   lastSeenAt: { type: Date, default: Date.now },
+  sessionExpiresAt: { type: Date, default: null },
   endedAt: { type: Date, default: null },
   durationSeconds: { type: Number, default: 0 },
-  endReason: { type: String, enum: ['logout', 'connection_lost', 'admin_removed', null], default: null },
+  endReason: { type: String, enum: ['logout', 'connection_lost', 'admin_removed', 'replaced', 'expired', null], default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });
 
