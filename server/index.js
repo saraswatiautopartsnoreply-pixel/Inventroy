@@ -103,8 +103,8 @@ if (pushConfigured) webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto
 if (production && (!process.env.MONGODB_URI || !process.env.SESSION_SECRET || !process.env.BOOTSTRAP_ADMIN_EMAIL || !process.env.BOOTSTRAP_ADMIN_PASSWORD)) {
   throw new Error('Production requires MongoDB, SESSION_SECRET, and bootstrap admin credentials. Redis and web push keys are optional.');
 }
-if (production && (Buffer.byteLength(sessionSecret) < 32 || process.env.BOOTSTRAP_ADMIN_PASSWORD.length < 12)) {
-  throw new Error('Production requires a SESSION_SECRET of at least 32 bytes and a bootstrap admin password of at least 12 characters.');
+if (production && Buffer.byteLength(sessionSecret) < 32) {
+  throw new Error('Production requires a SESSION_SECRET of at least 32 bytes.');
 }
 
 app.disable('x-powered-by');
@@ -1229,7 +1229,10 @@ async function start() {
     await User.updateMany({ role: 'Sales Person' }, { $set: { role: 'Packer', approved: true, active: true } });
     if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
       const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
-      if (!(await User.exists({ email }))) await User.create({ name: process.env.BOOTSTRAP_ADMIN_NAME || 'System Admin', email, role: 'Admin', passwordHash: await bcrypt.hash(process.env.BOOTSTRAP_ADMIN_PASSWORD, 12) });
+      if (!(await User.exists({ email }))) {
+        if (process.env.BOOTSTRAP_ADMIN_PASSWORD.length < 12) throw new Error('The bootstrap admin password must be at least 12 characters when creating the initial admin.');
+        await User.create({ name: process.env.BOOTSTRAP_ADMIN_NAME || 'System Admin', email, role: 'Admin', passwordHash: await bcrypt.hash(process.env.BOOTSTRAP_ADMIN_PASSWORD, 12) });
+      }
     }
     console.info('Connected to MongoDB.');
   }
