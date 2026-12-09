@@ -1,0 +1,15 @@
+name: Render keepalive
+
+on:
+  schedule:
+    # Keep an inbound request arriving before Render's 15-minute idle window.
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Render health endpoint
+        run: curl --fail --silent --show-error --max-time 45 https://inventroy-d06m.onrender.com/api/health
