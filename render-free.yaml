@@ -16,8 +16,6 @@ services:
         generateValue: true
       - key: MONGODB_URI
         sync: false
-      - key: REDIS_URL
-        sync: false
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false
       - key: BOOTSTRAP_ADMIN_PASSWORD
