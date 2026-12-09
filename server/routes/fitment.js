@@ -13,11 +13,11 @@ export function registerFitmentRoutes(context) {
     prioritizePartSearchSources,
     rateLimit,
     requireAuth,
-    requireManager,
+    requireInquiry,
     vinPartResearchCache
   } = context;
 
-  app.post('/api/products/:id/fitment-research', requireAuth, requireManager, async (request, response, next) => {
+  app.post('/api/products/:id/fitment-research', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const langSearchKey = String(process.env.LANGSEARCH_API_KEY || '').trim();
       const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
@@ -151,7 +151,7 @@ export function registerFitmentRoutes(context) {
   });
   
   const vinSearchLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, keyGenerator: (request) => request.sessionId || `ip:${ipKeyGenerator(request.ip)}` });
-  app.post('/api/vehicles/vin-parts-search', requireAuth, requireManager, vinSearchLimiter, async (request, response, next) => {
+  app.post('/api/vehicles/vin-parts-search', requireAuth, requireInquiry, vinSearchLimiter, async (request, response, next) => {
     try {
       const searchMode = request.body?.mode === 'manual' ? 'manual' : 'vin';
       const vin = String(request.body?.vin || '').trim().toUpperCase();

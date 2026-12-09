@@ -14,7 +14,7 @@ export function registerSystemRoutes(context) {
     publicIntegrationSettings,
     requireAdmin,
     requireAuth,
-    requireManager,
+    requireInquiry,
     timingSafeEqual
   } = context;
 
@@ -23,7 +23,7 @@ export function registerSystemRoutes(context) {
     response.status(ready || !production ? 200 : 503).json({ ok: ready || !production, source: context.dataSource, cache: context.redisClient?.isReady ? 'ready' : 'disabled', mediaStorage: backblazeConfigured() ? 'backblaze' : 'mongodb' });
   });
   
-  app.get('/api/settings', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/settings', requireAuth, requireInquiry, async (_request, response, next) => {
     try { return response.json({ settings: await loadSystemSettings() }); }
     catch (error) { return next(error); }
   });
@@ -47,12 +47,12 @@ export function registerSystemRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/payments/razorpay/status', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/payments/razorpay/status', requireAuth, requireInquiry, async (_request, response, next) => {
     try { return response.json({ razorpay: publicIntegrationSettings(await getIntegrationConfig()).razorpay }); }
     catch (error) { return next(error); }
   });
   
-  app.post('/api/orders/:id/payment-link', requireAuth, requireManager, async (request, response, next) => {
+  app.post('/api/orders/:id/payment-link', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });
@@ -98,7 +98,7 @@ export function registerSystemRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/payment-links', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/payment-links', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const items = context.dataSource === 'mongodb'
         ? await PaymentLink.find().sort({ createdAt: -1 }).limit(200).lean()
@@ -107,7 +107,7 @@ export function registerSystemRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.post('/api/payment-links/refresh', requireAuth, requireManager, async (_request, response, next) => {
+  app.post('/api/payment-links/refresh', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const { razorpay: { keyId, keySecret } } = getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });
@@ -141,7 +141,7 @@ export function registerSystemRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.post('/api/payment-links', requireAuth, requireManager, async (request, response, next) => {
+  app.post('/api/payment-links', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });

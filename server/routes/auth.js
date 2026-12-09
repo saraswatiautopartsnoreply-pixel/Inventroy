@@ -29,7 +29,7 @@ export function registerAuthRoutes(context) {
     removePasskeyForUser,
     requireAdmin,
     requireAuth,
-    requireManager,
+    requireInquiry,
     savePasskeyForUser,
     sessionCookie,
     sessionLifetimeMs,
@@ -206,7 +206,7 @@ export function registerAuthRoutes(context) {
       if (!/^\+?[0-9 ()-]{7,25}$/.test(phone)) return response.status(400).json({ error: 'Enter a valid phone number.' });
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return response.status(400).json({ error: 'Enter a valid email address.' });
       if (password.length < 12) return response.status(400).json({ error: 'Use a password with at least 12 characters.' });
-      if (!['Packer', 'Store Manager'].includes(role) || !['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Choose Packer or Store Manager and select your warehouse.' });
+      if (!['Packer', 'Store Manager', 'Sales Person'].includes(role) || !['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Choose Packer, Sales Person, or Store Manager and select your warehouse.' });
       if (context.dataSource === 'mongodb') {
         await User.create({ name, phone, email, role, warehouse, approved: false, active: false, passwordHash: await bcrypt.hash(password, 12) });
       } else {
@@ -240,7 +240,7 @@ export function registerAuthRoutes(context) {
     } catch (error) { next(error); }
   });
   
-  app.get('/api/users/packers', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/users/packers', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const warehouse = String(request.query.warehouse || '').toUpperCase();
       if (!['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Choose a valid warehouse for the packer list.' });
@@ -257,7 +257,7 @@ export function registerAuthRoutes(context) {
       const role = request.body.role;
       const phone = String(request.body.phone || '').trim();
       const warehouse = String(request.body.warehouse || '').toUpperCase();
-      if (!name || !email || !['Admin', 'Store Manager', 'Packer'].includes(role)) return response.status(400).json({ error: 'Name, email and a valid role are required.' });
+      if (!name || !email || !['Admin', 'Store Manager', 'Sales Person', 'Packer'].includes(role)) return response.status(400).json({ error: 'Name, email and a valid role are required.' });
       if (role !== 'Admin' && !['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Choose a warehouse for this account.' });
       if (context.dataSource === 'mongodb') {
         const temporaryPassword = String(request.body.password || randomBytes(12).toString('base64url'));
@@ -273,7 +273,7 @@ export function registerAuthRoutes(context) {
   app.patch('/api/users/:id/role', requireAuth, requireAdmin, async (request, response, next) => {
     try {
       const role = request.body.role;
-      if (!['Admin', 'Store Manager', 'Packer'].includes(role)) return response.status(400).json({ error: 'Unknown role.' });
+      if (!['Admin', 'Store Manager', 'Sales Person', 'Packer'].includes(role)) return response.status(400).json({ error: 'Unknown role.' });
       let user;
       if (context.dataSource === 'mongodb') user = await User.findByIdAndUpdate(request.params.id, { role }, { new: true, runValidators: true }).select('name phone email role warehouse approved active');
       else { user = context.demoUserStore.find((item) => item.id === request.params.id); if (user) user.role = role; }

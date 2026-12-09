@@ -124,6 +124,7 @@ app.use('/api/', rateLimit({
 
 const roleRank = { Packer: 1, 'Store Manager': 2, Admin: 3 };
 const canManage = (user) => roleRank[user?.role] >= roleRank['Store Manager'];
+const canInquire = (user) => canManage(user) || user?.role === 'Sales Person';
 const isAdmin = (user) => user?.role === 'Admin';
 const cleanUser = (user) => ({ id: String(user._id || user.id), name: user.name, phone: user.phone || '', email: user.email, role: user.role, warehouse: user.warehouse || '', approved: user.approved !== false, active: user.active !== false });
 const asDate = (value) => value ? new Date(value) : new Date();
@@ -573,6 +574,11 @@ function requireManager(request, response, next) {
   return next();
 }
 
+function requireInquiry(request, response, next) {
+  if (!canInquire(request.user)) return response.status(403).json({ error: 'Store manager or sales person access required.' });
+  return next();
+}
+
 function requireAdmin(request, response, next) {
   if (!isAdmin(request.user)) return response.status(403).json({ error: 'Admin access required.' });
   return next();
@@ -640,7 +646,7 @@ function photoImageBuffer(image) {
 async function findAccessibleOrder(orderId, user) {
   const order = dataSource === 'mongodb' ? await Order.findById(orderId).lean() : demoOrders.find((item) => item.id === orderId);
   if (!order) return null;
-  if (!canManage(user) && (String(order.assignedTo) !== user.id || order.warehouse !== user.warehouse)) return null;
+  if (!canInquire(user) && (String(order.assignedTo) !== user.id || order.warehouse !== user.warehouse)) return null;
   return order;
 }
 
@@ -1080,6 +1086,7 @@ const routeContext = {
   cacheTtlSeconds,
   cachedJson,
   canManage,
+  canInquire,
   cancelDemoReservation,
   claimUserSession,
   cleanUser,
@@ -1161,6 +1168,7 @@ const routeContext = {
   requireAdmin,
   requireAuth,
   requireManager,
+  requireInquiry,
   reserveDemoOrder,
   reserveOrder,
   reserveProductNumbers,
@@ -1226,7 +1234,6 @@ async function start() {
     const oldTtlIndex = mediaIndexes.find((index) => index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined);
     if (oldTtlIndex) await mediaCollection.dropIndex(oldTtlIndex.name);
     await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
-    await User.updateMany({ role: 'Sales Person' }, { $set: { role: 'Packer', approved: true, active: true } });
     if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
       const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
       if (!(await User.exists({ email }))) {

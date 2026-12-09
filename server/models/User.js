@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema({
   phone: { type: String, trim: true, maxlength: 30, default: '' },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 200 },
   passwordHash: { type: String, required: true },
-  role: { type: String, enum: ['Admin', 'Store Manager', 'Packer'], default: 'Packer' },
+  role: { type: String, enum: ['Admin', 'Store Manager', 'Sales Person', 'Packer'], default: 'Packer' },
   warehouse: { type: String, enum: ['KG', 'SPB', 'BG', 'PB'], default: undefined },
   approved: { type: Boolean, default: true },
   active: { type: Boolean, default: true },

@@ -15,11 +15,12 @@ export function registerProductManagementRoutes(context) {
     productSearchTerms,
     requireAuth,
     requireManager,
+    requireInquiry,
     reserveProductNumbers,
     validateProduct
   } = context;
 
-  app.get('/api/products/oe-mappings', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/products/oe-mappings', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
       const pageSize = Math.min(50, Math.max(1, Math.floor(Number(request.query.limit) || 30)));
@@ -215,7 +216,7 @@ export function registerProductManagementRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/products/export', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/products/export', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const warehouse = String(request.query.warehouse || '').toUpperCase();
       if (!['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Select a warehouse to export.' });

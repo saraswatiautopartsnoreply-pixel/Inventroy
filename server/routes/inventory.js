@@ -18,10 +18,11 @@ export function registerInventoryRoutes(context) {
     productSearchQueryTerms,
     recordPartSearchEvent,
     requireAuth,
-    requireManager
+    requireManager,
+    requireInquiry
   } = context;
 
-  app.get('/api/products', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/products', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const page = Math.max(1, Math.floor(Number(_request.query.page) || 1));
       const limit = Math.min(25, Math.max(1, Math.floor(Number(_request.query.limit) || 25)));
@@ -53,7 +54,7 @@ export function registerInventoryRoutes(context) {
     catch (error) { next(error); }
   });
   
-  app.get('/api/products/categories', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/products/categories', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const version = await getProductCacheVersion();
       const result = await cachedJson(`stockroom:catalog-categories:v1:${version}`, 300, async () => {
@@ -66,7 +67,7 @@ export function registerInventoryRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/products/summary', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/products/summary', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const version = await getProductCacheVersion();
       const result = await cachedJson(`stockroom:catalog-summary:v1:${version}`, 30, async () => {
@@ -100,7 +101,7 @@ export function registerInventoryRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/racks', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/racks', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const result = await cachedJson('stockroom:racks:v1', 300, async () => {
         const items = context.dataSource === 'mongodb' ? await Rack.find().sort({ warehouse: 1, rack: 1 }).lean() : context.demoRackStore;
@@ -125,7 +126,7 @@ export function registerInventoryRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/products/search', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/products/search', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const query = String(request.query.q || '').trim().slice(0, 100);
       const warehouse = String(request.query.warehouse || 'all').toUpperCase();
@@ -173,7 +174,7 @@ export function registerInventoryRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/products/:id/alternatives', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/products/:id/alternatives', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       let selected;
       let related;

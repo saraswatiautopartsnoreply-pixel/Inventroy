@@ -9,6 +9,7 @@ export function registerSalesRoutes(context) {
     auditRetentionDays,
     auditRetentionMs,
     canManage,
+    canInquire,
     cancelDemoReservation,
     cleanUser,
     consumeDemoStock,
@@ -27,6 +28,7 @@ export function registerSalesRoutes(context) {
     recordActivityEvent,
     requireAdmin,
     requireAuth,
+    requireInquiry,
     requireManager,
     reserveDemoOrder,
     reserveOrder,
@@ -37,13 +39,13 @@ export function registerSalesRoutes(context) {
   app.get('/api/orders', requireAuth, async (request, response, next) => {
     try {
       const filter = request.query.status && request.query.status !== 'all' ? { status: request.query.status } : {};
-      if (!canManage(request.user)) { filter.assignedTo = request.user.id; filter.warehouse = request.user.warehouse; }
-      const items = context.dataSource === 'mongodb' ? (await Order.find(filter).sort({ createdAt: -1 }).limit(500).lean()).map(normalizeOrder) : context.demoOrders.filter((item) => (!filter.status || item.status === filter.status) && (canManage(request.user) || (item.assignedTo === request.user.id && item.warehouse === request.user.warehouse))).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      if (!canInquire(request.user)) { filter.assignedTo = request.user.id; filter.warehouse = request.user.warehouse; }
+      const items = context.dataSource === 'mongodb' ? (await Order.find(filter).sort({ createdAt: -1 }).limit(500).lean()).map(normalizeOrder) : context.demoOrders.filter((item) => (!filter.status || item.status === filter.status) && (canInquire(request.user) || (item.assignedTo === request.user.id && item.warehouse === request.user.warehouse))).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       return response.json({ items });
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/products/:id/sales-pricing', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/products/:id/sales-pricing', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       let sku = '';
       let productId = '';
@@ -82,7 +84,7 @@ export function registerSalesRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.post('/api/orders/:id/assign', requireAuth, requireManager, async (request, response, next) => {
+  app.post('/api/orders/:id/assign', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const warehouse = String(request.body.warehouse || '').toUpperCase();
       if (!['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Choose a valid fulfilment warehouse.' });
@@ -140,7 +142,7 @@ export function registerSalesRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/sales/history', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/sales/history', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const since = new Date(Date.now() - auditRetentionMs);
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1));

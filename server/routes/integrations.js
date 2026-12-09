@@ -19,7 +19,7 @@ export function registerIntegrationRoutes(context) {
     recordActivityEvent,
     requireAdmin,
     requireAuth,
-    requireManager,
+    requireInquiry,
     reserveProductNumbers,
     updateOrderStatus,
     validateProduct,
@@ -28,7 +28,7 @@ export function registerIntegrationRoutes(context) {
     wooYmmRequest
   } = context;
 
-  app.get('/api/reports/sales', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/reports/sales', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const from = request.query.from ? new Date(request.query.from) : new Date(Date.now() - 30 * 86_400_000);
       const to = request.query.to ? new Date(request.query.to) : new Date();
@@ -44,12 +44,12 @@ export function registerIntegrationRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/integrations/woocommerce/status', requireAuth, requireManager, async (_request, response, next) => {
+  app.get('/api/integrations/woocommerce/status', requireAuth, requireInquiry, async (_request, response, next) => {
     try { return response.json(publicIntegrationSettings(await getIntegrationConfig()).wooCommerce); }
     catch (error) { return next(error); }
   });
   
-  app.post('/api/integrations/woocommerce/test', requireAuth, requireManager, async (_request, response, next) => {
+  app.post('/api/integrations/woocommerce/test', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const products = await wooRequest('products?per_page=1&status=any');
       const { wooCommerce } = await getIntegrationConfig();
@@ -57,7 +57,7 @@ export function registerIntegrationRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/integrations/woocommerce/products', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/integrations/woocommerce/products', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
       const search = String(request.query.search || '').trim().slice(0, 100);
@@ -68,7 +68,7 @@ export function registerIntegrationRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/integrations/woocommerce/fitments/options', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/integrations/woocommerce/fitments/options', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const params = new URLSearchParams();
       for (const key of ['make', 'model']) { const value = String(request.query[key] || '').trim().slice(0, 100); if (value) params.set(key, value); }
@@ -76,7 +76,7 @@ export function registerIntegrationRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.get('/api/integrations/woocommerce/fitments/products', requireAuth, requireManager, async (request, response, next) => {
+  app.get('/api/integrations/woocommerce/fitments/products', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const make = String(request.query.make || '').trim().slice(0, 100);
       const model = String(request.query.model || '').trim().slice(0, 150);
@@ -117,7 +117,7 @@ export function registerIntegrationRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.post('/api/integrations/woocommerce/orders/pull', requireAuth, requireManager, async (request, response, next) => {
+  app.post('/api/integrations/woocommerce/orders/pull', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const requestedStatus = String(request.body?.status || 'processing').toLowerCase();
       if (!['processing', 'cancelled'].includes(requestedStatus)) return response.status(400).json({ error: 'Import either processing or cancelled WooCommerce orders.' });
