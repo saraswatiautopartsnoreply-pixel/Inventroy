@@ -116,6 +116,7 @@ export function registerInventoryRoutes(context) {
       const warehouse = String(request.body.warehouse || '').toUpperCase();
       const rack = String(request.body.rack || '').trim().toUpperCase();
       if (!['KG', 'SPB', 'BG', 'PB'].includes(warehouse) || !/^G-\d+[A-E]$/.test(rack)) return response.status(400).json({ error: 'Choose a warehouse and use a rack label such as G-160A.' });
+      if (request.user.role !== 'Admin' && warehouse !== request.user.warehouse) return response.status(403).json({ error: 'Store managers can add racks only to their assigned warehouse.' });
       if (context.dataSource === 'mongodb') await Rack.create({ warehouse, rack });
       else {
         if (context.demoRackStore.some((item) => item.warehouse === warehouse && item.rack === rack)) return response.status(409).json({ error: 'That rack already exists in this warehouse.' });

@@ -3,6 +3,7 @@ export function registerProductManagementRoutes(context) {
     Order,
     Product,
     app,
+    canManageWarehouse,
     cachedJson,
     escapeRegex,
     getProductCacheVersion,
@@ -59,6 +60,7 @@ export function registerProductManagementRoutes(context) {
   app.post('/api/products', requireAuth, requireManager, async (request, response, next) => {
     try {
       const product = validateProduct(request.body);
+      if (!canManageWarehouse(request.user, request.user.warehouse) || (!request.user.role.includes('Admin') && product.locations.some((location) => location.warehouse !== request.user.warehouse))) return response.status(403).json({ error: 'Store managers can add stock only to their assigned warehouse.' });
       const saved = context.dataSource === 'mongodb' ? await Product.create({ ...product, productNumber: (await reserveProductNumbers())[0] }) : (() => { if (context.demoProductStore.some((item) => item.sku === product.sku)) throw Object.assign(new Error('SKU already exists.'), { status: 409 }); const created = { ...product, id: `p-${Date.now()}`, productNumber: nextDemoProductNumber() }; context.demoProductStore.unshift(created); return created; })();
       await invalidateSearchCache(); return response.status(201).json({ product: normalizeProduct(saved) });
     } catch (error) { return next(error); }
@@ -68,8 +70,14 @@ export function registerProductManagementRoutes(context) {
     try {
       const updated = validateProduct(request.body);
       let saved;
-      if (context.dataSource === 'mongodb') { const existing = await Product.findById(request.params.id); if (existing) saved = await Product.findByIdAndUpdate(existing.id, preserveReservedStock(existing, updated), { new: true, runValidators: true }); }
-      else { const index = context.demoProductStore.findIndex((item) => item.id === request.params.id); if (index < 0) return response.status(404).json({ error: 'Product not found.' }); saved = { ...context.demoProductStore[index], ...preserveReservedStock(context.demoProductStore[index], updated) }; context.demoProductStore[index] = saved; }
+      const assertWarehouseScope = (existing) => {
+        if (request.user.role === 'Admin') return;
+        const warehouse = request.user.warehouse;
+        const stable = (locations) => (locations || []).filter((location) => location.warehouse !== warehouse).map((location) => ({ warehouse: location.warehouse || '', rack: location.rack || '', qty: Number(location.qty || 0) })).sort((a, b) => `${a.warehouse}|${a.rack}`.localeCompare(`${b.warehouse}|${b.rack}`));
+        if (JSON.stringify(stable(existing.locations)) !== JSON.stringify(stable(updated.locations))) throw Object.assign(new Error('Store managers can change stock only in their assigned warehouse.'), { status: 403 });
+      };
+      if (context.dataSource === 'mongodb') { const existing = await Product.findById(request.params.id); if (existing) { assertWarehouseScope(existing); saved = await Product.findByIdAndUpdate(existing.id, preserveReservedStock(existing, updated), { new: true, runValidators: true }); } }
+      else { const index = context.demoProductStore.findIndex((item) => item.id === request.params.id); if (index < 0) return response.status(404).json({ error: 'Product not found.' }); assertWarehouseScope(context.demoProductStore[index]); saved = { ...context.demoProductStore[index], ...preserveReservedStock(context.demoProductStore[index], updated) }; context.demoProductStore[index] = saved; }
       if (!saved) return response.status(404).json({ error: 'Product not found.' });
       await invalidateSearchCache(); return response.json({ product: normalizeProduct(saved) });
     } catch (error) { return next(error); }
@@ -82,14 +90,16 @@ export function registerProductManagementRoutes(context) {
         if (!mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Product not found.' });
         const product = await Product.findById(request.params.id).select('locations').lean();
         if (!product) return response.status(404).json({ error: 'Product not found.' });
+        if (request.user.role !== 'Admin' && (product.locations || []).some((location) => location.warehouse !== request.user.warehouse && Number(location.qty || 0) !== 0)) return response.status(403).json({ error: 'Store managers cannot delete a product that has stock in another warehouse.' });
         if ((product.locations || []).some((location) => Number(location.reserved || 0) > 0)) return response.status(409).json({ error: 'This product has units reserved for open orders. Complete or cancel those orders before deleting it.' });
-        if (await Order.exists({ 'items.productId': product._id, status: { $in: ['ready_to_pack', 'accepted', 'packing'] } })) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
+        if (await Order.exists({ 'items.productId': product._id, status: { $in: ['pending_approval', 'ready_to_pack', 'accepted', 'packing'] } })) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
         deleted = await Product.findByIdAndDelete(request.params.id);
       } else {
         const index = context.demoProductStore.findIndex((product) => product.id === request.params.id);
         if (index < 0) return response.status(404).json({ error: 'Product not found.' });
+        if (request.user.role !== 'Admin' && context.demoProductStore[index].locations.some((location) => location.warehouse !== request.user.warehouse && Number(location.qty || 0) !== 0)) return response.status(403).json({ error: 'Store managers cannot delete a product that has stock in another warehouse.' });
         if (context.demoProductStore[index].locations.some((location) => Number(location.reserved || 0) > 0)) return response.status(409).json({ error: 'This product has units reserved for open orders. Complete or cancel those orders before deleting it.' });
-        if (context.demoOrders.some((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status) && order.items.some((item) => item.sku === context.demoProductStore[index].sku))) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
+        if (context.demoOrders.some((order) => ['pending_approval', 'ready_to_pack', 'accepted', 'packing'].includes(order.status) && order.items.some((item) => item.sku === context.demoProductStore[index].sku))) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
         [deleted] = context.demoProductStore.splice(index, 1);
       }
       await invalidateSearchCache();
@@ -104,6 +114,7 @@ export function registerProductManagementRoutes(context) {
       const updateMatchingOnly = request.body.mode === 'update-matching';
       if (!Array.isArray(rows) || rows.length > 5000) return response.status(400).json({ error: 'Import between 1 and 5,000 rows per file.' });
       if (!['KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Select a warehouse for this import.' });
+      if (request.user.role !== 'Admin' && warehouse !== request.user.warehouse) return response.status(403).json({ error: 'Store managers can import stock only to their assigned warehouse.' });
       if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'Bulk import requires persistent MongoDB storage. Configure MONGODB_URI before importing so stock is not lost on restart.' });
       const errors = []; let inserted = 0; let updated = 0; let skipped = 0;
       const prepared = [];

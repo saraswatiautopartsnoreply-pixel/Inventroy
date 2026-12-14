@@ -124,6 +124,7 @@ app.use('/api/', rateLimit({
 
 const roleRank = { Packer: 1, 'Store Manager': 2, Admin: 3 };
 const canManage = (user) => roleRank[user?.role] >= roleRank['Store Manager'];
+const canManageWarehouse = (user, warehouse) => isAdmin(user) || (user?.role === 'Store Manager' && user.warehouse === warehouse);
 const canInquire = (user) => canManage(user) || user?.role === 'Sales Person';
 const isAdmin = (user) => user?.role === 'Admin';
 const cleanUser = (user) => ({ id: String(user._id || user.id), name: user.name, phone: user.phone || '', email: user.email, role: user.role, warehouse: user.warehouse || '', approved: user.approved !== false, active: user.active !== false });
@@ -896,17 +897,29 @@ async function updateOrderStatus(orderId, target, user) {
     await session.withTransaction(async () => {
       const order = await Order.findById(orderId).session(session);
       if (!order) throw Object.assign(new Error('Order not found.'), { status: 404 });
-      if (!canManage(user) && (order.assignedTo !== user.id || order.warehouse !== user.warehouse)) throw Object.assign(new Error('You can only update orders assigned to you at your warehouse.'), { status: 403 });
+      const manager = canManage(user);
+      const packer = user.role === 'Packer';
+      if (!manager && !packer) throw Object.assign(new Error('Only the assigned warehouse manager or packer can update this order.'), { status: 403 });
+      if (manager ? !canManageWarehouse(user, order.warehouse) : (order.assignedTo !== user.id || order.warehouse !== user.warehouse)) throw Object.assign(new Error('You can only update orders assigned to you at your warehouse.'), { status: 403 });
+      if (target === 'completed' && !manager) throw Object.assign(new Error('Only a Store Manager or Admin can mark an order complete.'), { status: 403 });
+      if (packer && !['packing', 'packed', 'shipped'].includes(target)) throw Object.assign(new Error('Packers can only start packing, mark orders packed, or mark them shipped.'), { status: 403 });
       if (target === 'cancelled') {
         if (['packed', 'shipped', 'completed', 'cancelled'].includes(order.status)) throw Object.assign(new Error('This order cannot be cancelled at its current stage.'), { status: 409 });
-        if (['accepted', 'packing'].includes(order.status)) await adjustReservations(order, -1, session);
-        await restoreOrderBackorders(order, session);
+        if (order.stockDeductedAt) {
+          await restoreDeductedStock(order, session);
+          await restoreOrderBackorders(order, session);
+        } else if (order.status !== 'pending_approval') {
+          if (['accepted', 'packing'].includes(order.status)) {
+            await adjustReservations(order, -1, session);
+          }
+          await restoreOrderBackorders(order, session);
+        }
       } else if (!(transitions[order.status] || []).includes(target)) {
         throw Object.assign(new Error(`Cannot move an order from ${order.status} to ${target}.`), { status: 409 });
       }
-      if (target === 'packed') { await consumeReservedStock(order, session); order.packedBy = user.name; }
+      if (target === 'packed') { if (!order.stockDeductedAt) await consumeReservedStock(order, session); order.packedBy = user.name; }
       order.status = target;
-      order.statusHistory.push({ status: target, userId: user.id, userName: user.name, note: target === 'packed' ? 'Packing completed; stock deducted' : '' });
+      order.statusHistory.push({ status: target, userId: user.id, userName: user.name, note: target === 'packed' ? order.stockDeductedAt ? 'Packing completed; stock was deducted at approval' : 'Packing completed; stock deducted' : '' });
       await order.save({ session });
       if (target === 'packed') await recordActivityEvent('order_packed', order, user, session);
       result = normalizeOrder(order);
@@ -920,7 +933,7 @@ async function adjustReservations(order, direction, session) {
     if (!item.productId || !item.allocations?.length) continue;
     const product = await Product.findById(item.productId).session(session);
     if (!product) continue;
-    for (const allocation of item.allocations) {
+    for (const allocation of item.allocations || []) {
       const location = product.locations.find((entry) => entry.warehouse === allocation.warehouse && entry.rack === allocation.rack);
       if (location) location.reserved = Math.max(0, location.reserved + (allocation.quantity * direction));
     }
@@ -952,15 +965,42 @@ async function consumeReservedStock(order, session) {
   }
 }
 
+async function restoreDeductedStock(order, session) {
+  for (const item of order.items) {
+    if (!item.productId || !item.allocations?.length) continue;
+    const product = await Product.findById(item.productId).session(session);
+    if (!product) throw Object.assign(new Error(`Product ${item.sku} is missing.`), { status: 409 });
+    for (const allocation of item.allocations) {
+      const location = product.locations.find((entry) => entry.warehouse === allocation.warehouse && entry.rack === allocation.rack);
+      if (!location) throw Object.assign(new Error(`Stock location for ${item.sku} is missing.`), { status: 409 });
+      location.qty += allocation.quantity;
+    }
+    await product.save({ session });
+  }
+  order.stockDeductedAt = null;
+}
+
 function consumeDemoStock(order) {
   for (const item of order.items) {
     const product = demoProductStore.find((entry) => entry.sku === item.sku);
     if (!product) continue;
-    for (const allocation of item.allocations) {
+    for (const allocation of item.allocations || []) {
       const location = product.locations.find((entry) => entry.warehouse === allocation.warehouse && entry.rack === allocation.rack);
       if (location) { location.qty -= allocation.quantity; location.reserved = Math.max(0, Number(location.reserved || 0) - allocation.quantity); }
     }
   }
+}
+
+function restoreDemoDeductedStock(order) {
+  for (const item of order.items) {
+    const product = demoProductStore.find((entry) => entry.sku === item.sku);
+    if (!product) continue;
+    for (const allocation of item.allocations || []) {
+      const location = product.locations.find((entry) => entry.warehouse === allocation.warehouse && entry.rack === allocation.rack);
+      if (location) location.qty += allocation.quantity;
+    }
+  }
+  order.stockDeductedAt = null;
 }
 
 function cancelDemoReservation(order) {
@@ -1077,6 +1117,7 @@ const routeContext = {
   User,
   UserSession,
   addInventoryFilters,
+  applyOrderReservation,
   app,
   appDirectory,
   auditRetentionDays,
@@ -1087,10 +1128,13 @@ const routeContext = {
   cachedJson,
   canManage,
   canInquire,
+  canManageWarehouse,
   cancelDemoReservation,
+  restoreDemoDeductedStock,
   claimUserSession,
   cleanUser,
   consumeDemoStock,
+  consumeReservedStock,
   consumePasskeyChallenge,
   createAssignedOrder,
   createHash,
