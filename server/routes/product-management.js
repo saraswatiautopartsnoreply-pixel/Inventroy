@@ -146,16 +146,22 @@ export function registerProductManagementRoutes(context) {
       const existingProducts = prepared.length ? await Product.find({ $or: [...(productNumbers.length ? [{ productNumber: { $in: productNumbers } }] : []), ...(legacyMongoIds.length ? [{ _id: { $in: legacyMongoIds } }] : []), { sku: { $in: skus } }] }).lean() : [];
       const existingById = new Map(existingProducts.filter((product) => product.productNumber).map((product) => [String(product.productNumber), product]));
       const existingByMongoId = new Map(existingProducts.map((product) => [String(product._id), product]));
-      const existingBySku = new Map(existingProducts.map((product) => [product.sku, product]));
+      const existingBySku = new Map();
+      for (const product of existingProducts) {
+        const matches = existingBySku.get(product.sku) || [];
+        matches.push(product);
+        existingBySku.set(product.sku, matches);
+      }
       const operations = [];
       const newProducts = [];
-      const claimedSkus = new Set();
+      const claimedProductKeys = new Set();
       for (const { index, id, productNumber, product, selectedLocations } of prepared) {
-        if (claimedSkus.has(product.sku)) {
-          errors.push({ row: index + 2, sku: product.sku, error: 'This file contains more than one product with the same SKU.' });
+        const productKey = id ? `id:${productNumber || id}` : `sku:${product.sku}`;
+        if (claimedProductKeys.has(productKey)) {
+          errors.push({ row: index + 2, sku: product.sku, error: `This file contains more than one row for product ${id ? `ID ${id}` : `SKU ${product.sku}`}.` });
           continue;
         }
-        claimedSkus.add(product.sku);
+        claimedProductKeys.add(productKey);
         const existing = id ? (productNumber ? existingById.get(String(productNumber)) : existingByMongoId.get(id)) : null;
         if (id && !existing) {
           if (updateMatchingOnly) { skipped += 1; continue; }
@@ -163,18 +169,13 @@ export function registerProductManagementRoutes(context) {
           continue;
         }
         if (!existing) {
-          const sameSku = existingBySku.get(product.sku);
-          if (sameSku) {
+          const sameSku = existingBySku.get(product.sku) || [];
+          if (sameSku.length) {
             if (updateMatchingOnly) { skipped += 1; continue; }
-            errors.push({ row: index + 2, sku: product.sku, error: `This SKU already belongs to product ID ${sameSku.productNumber || sameSku._id}. Re-export the warehouse and include the ID column to update it.` });
+            errors.push({ row: index + 2, sku: product.sku, error: `This SKU already exists. Include the product ID column to update the intended product or add another product with this SKU.` });
             continue;
           }
           newProducts.push({ product, selectedLocations });
-          continue;
-        }
-        const skuOwner = existingBySku.get(product.sku);
-        if (skuOwner && String(skuOwner._id) !== String(existing._id)) {
-          errors.push({ row: index + 2, sku: product.sku, error: `This SKU already belongs to another product (ID ${skuOwner.productNumber || skuOwner._id}).` });
           continue;
         }
         const retained = (existing.locations || []).filter((location) => location.warehouse !== warehouse || location.rack === 'BACKORDER');

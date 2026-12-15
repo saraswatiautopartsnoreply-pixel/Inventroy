@@ -11,7 +11,7 @@ const locationSchema = new mongoose.Schema({
 const productSchema = new mongoose.Schema({
   productNumber: { type: Number, min: 1, immutable: true, unique: true, sparse: true },
   name: { type: String, trim: true, maxlength: 160, default: '' },
-  sku: { type: String, required: true, unique: true, trim: true, uppercase: true, maxlength: 80 },
+  sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 80, index: true },
   brand: { type: String, required: true, trim: true, maxlength: 100 },
   category: { type: String, trim: true, maxlength: 100, default: 'General' },
   carType: { type: String, enum: ['', 'Diesel', 'Petrol', 'EV'], default: '' },

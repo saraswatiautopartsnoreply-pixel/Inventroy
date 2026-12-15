@@ -803,7 +803,7 @@ function App() {
     {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
     {paymentLinkData && <PaymentLinkModal data={paymentLinkData} onClose={() => setPaymentLinkData(null)} />}
     {photoOrder && <PackingPhotosModal order={photoOrder} user={currentUser} onClose={() => setPhotoOrder(null)} />}
-    {canSell && <button type="button" className={`floating-cart ${cartItems.length ? 'has-items' : ''}`} onClick={() => setCartOpen(true)} aria-label={`Open cart, ${cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)} items`}><ShoppingCart size={21} /><span>Cart</span><b>{cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</b></button>}
+    {canSell && <button type="button" className={`floating-cart ${page === 'Inventory' ? 'floating-cart-inventory' : ''} ${cartItems.length ? 'has-items' : ''}`} onClick={() => setCartOpen(true)} aria-label={`Open cart, ${cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)} items`}><ShoppingCart size={21} /><span>Cart</span><b>{cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</b></button>}
     {cartOpen && <ShoppingCartModal items={cartItems} warehouse={currentUser.role === 'Store Manager' ? currentUser.warehouse : 'all'} onClose={() => setCartOpen(false)} onQuantity={updateCartQuantity} onRemove={removeCartItem} onCheckout={openCartCheckout} />}
     {teamDraft && <Modal title="Add team member" onClose={() => { setTeamDraft(null); setTeamError(''); }}><TeamForm user={teamDraft} error={teamError} onCancel={() => { setTeamDraft(null); setTeamError(''); }} onSave={addTeamMember} /></Modal>}
     {passkeyManagerOpen && <PasskeyManagerModal onClose={() => setPasskeyManagerOpen(false)} />}
