@@ -35,7 +35,7 @@ Sales and completed packing actions are recorded as structured activity events w
 
 ## Product CSV
 
-CSV import accepts a header row containing `sku`, `name`, and `brand`. Optional columns are `category`, `oe`, `barcode`, `price`, `priceIncludesGst` (`true`, `yes`, or `1` means the entered price includes GST), `cost`, `reorderPoint`, `warehouse`, `rack`, `qty`, `vehicleMake`, `vehicleModel`, `yearFrom`, `yearTo`, and `engine`; exported files also include a `fitments` JSON column to preserve multiple vehicle matches. Separate multiple OE numbers with `|` or `;`. Repeat the SKU on multiple rows to put stock in multiple racks. Import processes up to 5,000 product rows per request; the export supplies a matching template.
+CSV import accepts a header row containing `sku`, `name`, and `brand`. Optional columns are `category`, `oe`, `barcode`, `price`, `priceIncludesGst` (`true`, `yes`, or `1` means the entered price includes GST), `cost`, `reorderPoint`, `warehouse`, `rack`, `qty`, `vehicleMake`, `vehicleModel`, `yearFrom`, `yearTo`, and `engine`; exported files also include a `fitments` JSON column to preserve multiple vehicle matches. Separate multiple OE numbers with `|`, `;`, or `,`. When commas separate OE numbers, quote the entire OE cell as required by CSV (for example, `"LX-61, 003 094 58 04"`). Repeat the SKU on multiple rows to put stock in multiple racks. Import processes up to 5,000 product rows per request; the export supplies a matching template.
 
 ## WooCommerce
 

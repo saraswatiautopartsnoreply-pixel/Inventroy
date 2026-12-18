@@ -306,10 +306,12 @@ function flexibleSearchRegex(value, exact = false) {
 
 function normalizeProduct(product) {
   const value = typeof product.toObject === 'function' ? product.toObject() : product;
+  const oe = (Array.isArray(value.oe) ? value.oe : value.oe ? [value.oe] : [])
+    .flatMap((item) => String(item || '').split(/[|;,]/).map((number) => number.trim()).filter(Boolean));
   return {
     id: String(value._id || value.id), productNumber: Number(value.productNumber || 0) || null, name: value.name || '', sku: value.sku, brand: value.brand,
     category: value.category || 'General', carType: value.carType || '', unit: value.unit || 'PCS', vehicleFitment: value.vehicleFitment || [],
-    oe: Array.isArray(value.oe) ? value.oe : [], price: Number(value.price || 0), priceIncludesGst: Boolean(value.priceIncludesGst),
+    oe, price: Number(value.price || 0), priceIncludesGst: Boolean(value.priceIncludesGst),
     cost: Number(value.cost || 0), reorderPoint: Number(value.reorderPoint || 0), barcode: value.barcode || '',
     locations: Array.isArray(value.locations) ? value.locations.map((location) => ({ warehouse: location.warehouse, rack: location.rack, qty: Number(location.qty || 0), reserved: Number(location.reserved || 0) })) : [],
     wooCommerceId: value.wooCommerceId || null, updatedAt: value.updatedAt ? new Date(value.updatedAt).toISOString() : '',

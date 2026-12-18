@@ -186,10 +186,13 @@ export function registerInventoryRoutes(context) {
         selected = normalizeProduct(record);
         const normalizedOe = [...new Set(selected.oe.map(normalizeSearchValue).filter(Boolean))];
         if (normalizedOe.length) {
+          const flexibleOePatterns = normalizedOe.map((number) => flexibleSearchRegex(number)).filter(Boolean);
           const candidates = await Product.find({
             active: { $ne: false },
             $or: [
               { oe: { $in: selected.oe } },
+              // Older imports may keep an entire comma-separated OE list in one array value.
+              { oe: { $in: flexibleOePatterns } },
               { searchTerms: { $in: normalizedOe } },
             ],
           }).lean();
@@ -200,7 +203,7 @@ export function registerInventoryRoutes(context) {
         if (!selected) return response.status(404).json({ error: 'Product not found.' });
         selected = normalizeProduct(selected);
         const normalizedOe = [...new Set(selected.oe.map(normalizeSearchValue).filter(Boolean))];
-        related = context.demoProductStore.filter((item) => item.active !== false && item.oe.some((number) => normalizedOe.includes(normalizeSearchValue(number)))).map(normalizeProduct);
+        related = context.demoProductStore.map(normalizeProduct).filter((item) => item.active !== false && item.oe.some((number) => normalizedOe.includes(normalizeSearchValue(number))));
       }
       const items = [...new Map([selected, ...related].map((item) => [item.id, item])).values()];
       return response.json({ items, total: items.length, matchingOe: selected.oe });

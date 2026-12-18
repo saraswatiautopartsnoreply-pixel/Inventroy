@@ -17,6 +17,10 @@ function parseRows(source) {
   return rows;
 }
 
+function parseOeValues(value) {
+  return String(value || '').split(/[|;,]/).map((item) => item.trim()).filter(Boolean);
+}
+
 export function parseProductCsv(source) {
   const rows = parseRows(source.replace(/^\uFEFF/, ''));
   if (rows.length < 2) throw new Error('The CSV needs a header row and at least one product row.');
@@ -40,7 +44,7 @@ export function parseProductCsv(source) {
     if (!product) {
       product = {
         ...(id ? { id } : {}), sku, name: value(row, 'name'), brand: value(row, 'brand'), category: value(row, 'category') || 'General', carType: value(row, 'cartype'), unit: (value(row, 'unit') || value(row, 'uom') || 'PCS').toUpperCase(),
-        oe: value(row, 'oe').split(/[|;]/).map((item) => item.trim()).filter(Boolean), barcode: value(row, 'barcode'),
+        oe: parseOeValues(value(row, 'oe')), barcode: value(row, 'barcode'),
         price: Number(value(row, 'price')) || 0, priceIncludesGst: ['true', 'yes', '1'].includes(value(row, 'priceincludesgst').toLowerCase()), cost: Number(value(row, 'cost')) || 0, reorderPoint: Number(value(row, 'reorderpoint')) || 0,
         vehicleFitment: [], locations: [], row: rowIndex + 2, providedFields: headers,
       };
@@ -52,7 +56,7 @@ export function parseProductCsv(source) {
       const key = JSON.stringify([fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine]);
       if (!product.vehicleFitment.some((item) => JSON.stringify([item.make, item.model, item.yearFrom, item.yearTo, item.engine]) === key)) product.vehicleFitment.push(fitment);
     }
-    const rowOe = value(row, 'oe').split(/[|;]/).map((item) => item.trim().toUpperCase()).filter(Boolean);
+    const rowOe = parseOeValues(value(row, 'oe')).map((item) => item.toUpperCase());
     product.oe = [...new Set([...product.oe, ...rowOe])];
     const warehouse = value(row, 'warehouse').toUpperCase(); const rack = value(row, 'rack');
     const rawQty = value(row, 'qty');
