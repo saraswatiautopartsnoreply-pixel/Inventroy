@@ -1273,6 +1273,7 @@ let server;
 let sessionSweepTimer;
 let mediaSweepTimer;
 async function start() {
+  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required. Demo inventory is disabled.');
   if (process.env.MONGODB_URI) {
     await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000, autoIndex: !production }); dataSource = 'mongodb';
     const mediaCollection = mongoose.connection.collection(PackingPhoto.collection.collectionName);

@@ -1,0 +1,1337 @@
+@media screen {
+    :where(html[data-theme="dark"]) button:focus-visible, :where(html[data-theme="dark"]) input:focus-visible, :where(html[data-theme="dark"]) select:focus-visible {outline:3px solid #324039
+    }
+    :where(html[data-theme="dark"]) .brand-lockup {color:#ffffff
+    }
+    :where(html[data-theme="dark"]) .brand-icon {border:1.5px solid #4d4f51
+    }
+    :where(html[data-theme="dark"]) .nav-item:hover {background:#2a2a2a12;color:#ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-active {color:#ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-count {color:#b7bcc5
+    }
+    :where(html[data-theme="dark"]) .warehouse-status {border-bottom:1px solid #57575722
+    }
+    :where(html[data-theme="dark"]) .warehouse-status small {color:#bdc2cb
+    }
+    :where(html[data-theme="dark"]) .sync-pulse {background:#1c231f
+    }
+    :where(html[data-theme="dark"]) .user-menu {color:#ffffff
+    }
+    :where(html[data-theme="dark"]) .user-menu>svg {color:#bdc2cb
+    }
+    :where(html[data-theme="dark"]) .avatar {background:#272827;color:#bccac3
+    }
+    :where(html[data-theme="dark"]) .user-info small {color:#bbc0c9
+    }
+    :where(html[data-theme="dark"]) .topbar {background:#292929
+    }
+    :where(html[data-theme="dark"]) .breadcrumb {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .breadcrumb span {color:#babfc8
+    }
+    :where(html[data-theme="dark"]) .breadcrumb strong {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .topbar-date {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .topbar-avatar {background:#262727;color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .page-heading h1 {color:#dde2eb
+    }
+    :where(html[data-theme="dark"]) .page-heading p {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .button-primary {color:#ffffff;border:1px solid #2b3a32
+    }
+    :where(html[data-theme="dark"]) .button-quiet {background:#2a2a2a;color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .button-quiet:hover {background:#292928
+    }
+    :where(html[data-theme="dark"]) .search-field, :where(html[data-theme="dark"]) .select-field {border:1px solid #515150;background:#2a2a2a;color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .search-field:focus-within, :where(html[data-theme="dark"]) .select-field:focus-within {border-color:#3f4742
+    }
+    :where(html[data-theme="dark"]) .search-field input::placeholder, :where(html[data-theme="dark"]) .location-search input::placeholder {color:#c2c7d0
+    }
+    :where(html[data-theme="dark"]) .search-field kbd {border:1px solid #525251;background:#292929;color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .select-field>svg:first-child {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .select-field>svg:last-child {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .summary-strip {border:1px solid #525250;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .summary-strip>div {border-right:1px solid #535251
+    }
+    :where(html[data-theme="dark"]) .summary-strip span {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .summary-strip strong {color:#dde2eb
+    }
+    :where(html[data-theme="dark"]) .summary-strip strong.summary-green {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .table-region {border:1px solid #525250;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .inventory-table thead {background:#292828
+    }
+    :where(html[data-theme="dark"]) .inventory-table th {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .inventory-table td {border-top:1px solid #545352;color:#d7dce5
+    }
+    :where(html[data-theme="dark"]) .product-name {color:#dde2eb
+    }
+    :where(html[data-theme="dark"]) .mono {color:#d0d5de!important
+    }
+    :where(html[data-theme="dark"]) .alt-link {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .qty-good {color:#b4cdc0;background:#282928
+    }
+    :where(html[data-theme="dark"]) .qty-low {color:#d5c6a8;background:#292826
+    }
+    :where(html[data-theme="dark"]) .qty-zero {color:#e3bfbe;background:#292727
+    }
+    :where(html[data-theme="dark"]) .low-note {color:#d7c6a4
+    }
+    :where(html[data-theme="dark"]) .location-cell span {color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .location-cell b {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .barcode {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .row-action {color:#cacfd8
+    }
+    :where(html[data-theme="dark"]) .icon-button {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .icon-button:hover {background:#282828;border-color:#525351
+    }
+    :where(html[data-theme="dark"]) .table-footer {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .table-footer strong {color:#d2d7e0
+    }
+    :where(html[data-theme="dark"]) .page-arrow, :where(html[data-theme="dark"]) .page-current {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .page-arrow {border-color:#525150;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .no-results {color:#c4c9d2!important
+    }
+    :where(html[data-theme="dark"]) .no-results>svg {color:#bfc4cd
+    }
+    :where(html[data-theme="dark"]) .no-results>strong {color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .no-results>span {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .section-title h2 {color:#dce1ea
+    }
+    :where(html[data-theme="dark"]) .section-title p {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .text-button {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .attention-row:hover {background:#292928
+    }
+    :where(html[data-theme="dark"]) .attention-icon {color:#dac59f;background:#292826
+    }
+    :where(html[data-theme="dark"]) .attention-product strong {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .attention-product small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .attention-row>svg:last-child {color:#c1c6cf
+    }
+    :where(html[data-theme="dark"]) .activity-row strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .activity-row p {color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .activity-row small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .activity-row i {color:#bdc2cb
+    }
+    :where(html[data-theme="dark"]) .warehouse-code {background:#282928;color:#b8ccc1
+    }
+    :where(html[data-theme="dark"]) .warehouse-column>span:nth-child(2) {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .warehouse-column>strong {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .warehouse-column>strong small {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .stock-track {background:#272727
+    }
+    :where(html[data-theme="dark"]) .oe-intro {color:#b4cdc0;border-left:2px solid #2b3a32;background:#282928
+    }
+    :where(html[data-theme="dark"]) .oe-intro p {color:#cdd2db
+    }
+    :where(html[data-theme="dark"]) .mapping-group {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .mapping-group>header {background:#292828
+    }
+    :where(html[data-theme="dark"]) .mapping-number {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .mapping-group>header>span {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .mapping-product {border-bottom:1px solid #545453
+    }
+    :where(html[data-theme="dark"]) .mapping-product-name strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .mapping-product-name small, :where(html[data-theme="dark"]) .mapping-availability small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .stock-good {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .stock-zero {color:#e5bfbd
+    }
+    :where(html[data-theme="dark"]) .mapping-price, :where(html[data-theme="dark"]) .alternative-price {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .warehouse-tab {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .warehouse-tab b {color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .warehouse-tab.active {border-bottom-color:#2b3a32;color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .warehouse-tab.active b {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .rack-capacity {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .rack-capacity svg {color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .rack-capacity strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .rack-add-form input {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .location-search {background:#2a2a2a;color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .location-search span {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .location-table {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .rack-tag {background:#282928;color:#bacbc2
+    }
+    :where(html[data-theme="dark"]) .product-name-plain {color:#d9dee7!important
+    }
+    :where(html[data-theme="dark"]) .role-key svg {color:#b7ccbf
+    }
+    :where(html[data-theme="dark"]) .role-key strong {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .role-key span {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .team-table {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .you-label {background:#282928;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .role-select {background:#2a2a2a;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .role-label {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .access-state {color:#cdd2db
+    }
+    :where(html[data-theme="dark"]) .permission-note {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .permission-note svg {color:#cacfd8
+    }
+    :where(html[data-theme="dark"]) .activity-icon {background:#282928;color:#b7ccbf
+    }
+    :where(html[data-theme="dark"]) .activity-entry-copy>strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .activity-entry-copy p {color:#cdd2db
+    }
+    :where(html[data-theme="dark"]) .activity-entry-copy>span, :where(html[data-theme="dark"]) .activity-entry time {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .empty-state {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .empty-state svg {color:#c0c5ce
+    }
+    :where(html[data-theme="dark"]) .empty-state strong {color:#d2d7e0
+    }
+    :where(html[data-theme="dark"]) .login-screen {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .login-aside-copy p {color:#b8bdc6
+    }
+    :where(html[data-theme="dark"]) .login-footer {color:#c0c5ce;border-top:1px solid #57575724
+    }
+    :where(html[data-theme="dark"]) .login-heading p {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .field>span {color:#d1d6df
+    }
+    :where(html[data-theme="dark"]) .field>span small {color:#c2c7d0
+    }
+    :where(html[data-theme="dark"]) .field input, :where(html[data-theme="dark"]) .field select, :where(html[data-theme="dark"]) .team-form input, :where(html[data-theme="dark"]) .team-form select {border:1px solid #515150;background:#2a2a2a;color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .field input::placeholder, :where(html[data-theme="dark"]) .team-form input::placeholder {color:#c1c6cf
+    }
+    :where(html[data-theme="dark"]) .login-switch {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .login-switch button {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .demo-access {border:1px solid #535251;background:#292929
+    }
+    :where(html[data-theme="dark"]) .demo-access>div {color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .demo-access>button {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .demo-access small {color:#c3c8d1
+    }
+    :where(html[data-theme="dark"]) .form-error {background:#292828;color:#e3c0be
+    }
+    :where(html[data-theme="dark"]) .modal {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .modal-header h2 {color:#dce1ea
+    }
+    :where(html[data-theme="dark"]) .modal-header .icon-button {border-color:#535352
+    }
+    :where(html[data-theme="dark"]) .location-editor-head h3 {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .location-editor-head p {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .allocation-row select, :where(html[data-theme="dark"]) .allocation-row input {border:1px solid #525250;background:#2a2a2a;color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .remove-allocation {color:#c2c7d0
+    }
+    :where(html[data-theme="dark"]) .modal-actions {border-top:1px solid #545453
+    }
+    :where(html[data-theme="dark"]) .helper-text {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .helper-text strong {color:#d1d6df
+    }
+    :where(html[data-theme="dark"]) .oe-symbol {background:#282928;color:#b6cdbf
+    }
+    :where(html[data-theme="dark"]) .oe-modal-intro strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .oe-modal-intro p {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .alternative-row {border-bottom:1px solid #545453
+    }
+    :where(html[data-theme="dark"]) .alternative-main strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .alternative-main span, :where(html[data-theme="dark"]) .alternative-stock span {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .alternative-main i {color:#bdc2cb
+    }
+    :where(html[data-theme="dark"]) .toast svg {color:#b9e1c4
+    }
+    @media (max-width:560px) {
+        :where(html[data-theme="dark"]) .summary-strip>div {border-bottom:1px solid #535251
+        }
+        :where(html[data-theme="dark"]) .login-mobile-brand {color:#bacbc2
+        }
+    }
+    :where(html[data-theme="dark"]) .search-feedback {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .search-fallback {color:#d8c5a3
+    }
+    :where(html[data-theme="dark"]) .field textarea {border:1px solid #515150;background:#2a2a2a;color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .field textarea::placeholder {color:#c1c6cf
+    }
+    :where(html[data-theme="dark"]) .auth-loading {color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .demo-role-buttons button {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .demo-role-buttons button:hover {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .order-summary {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .order-summary span {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .order-summary strong {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .order-summary .summary-green {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .orders-filter-tabs button {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .orders-filter-tabs button:hover {background:#282828
+    }
+    :where(html[data-theme="dark"]) .orders-filter-tabs button.active {background:#282928;color:#b4cdc0;border-color:#4f5350
+    }
+    :where(html[data-theme="dark"]) .orders-toolbar>span {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .orders-table-wrap {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .orders-table th {background:#292828;color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .orders-table td {border-top:1px solid #545352;color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .orders-table td>strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .orders-table td>small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .orders-table td small em {color:#cfc6b7
+    }
+    :where(html[data-theme="dark"]) .order-total {color:#dbe0e9!important
+    }
+    :where(html[data-theme="dark"]) .order-status, :where(html[data-theme="dark"]) .payment-state {background:#282828;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .status-ready_to_pack {background:#282829;color:#bec8d4
+    }
+    :where(html[data-theme="dark"]) .status-accepted, :where(html[data-theme="dark"]) .status-packing {background:#292826;color:#d4c6aa
+    }
+    :where(html[data-theme="dark"]) .status-packed, :where(html[data-theme="dark"]) .status-shipped {background:#282928;color:#b7ccc0
+    }
+    :where(html[data-theme="dark"]) .status-completed {background:#272828;color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .status-cancelled {background:#292727;color:#e3bfbe
+    }
+    :where(html[data-theme="dark"]) .payment-paid {background:#282928;color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .payment-partial {background:#292826;color:#d4c6aa
+    }
+    :where(html[data-theme="dark"]) .payment-unpaid {background:#292727;color:#e3bfbe
+    }
+    :where(html[data-theme="dark"]) .assigned-label {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .cancel-order {color:#e1c0bd
+    }
+    :where(html[data-theme="dark"]) .sale-line select, :where(html[data-theme="dark"]) .sale-line input {border:1px solid #525250;background:#2a2a2a;color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .sale-totals {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .sale-totals strong, :where(html[data-theme="dark"]) .sale-totals b {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .seller-rank {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .seller-main strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .seller-main small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .seller-track {background:#272727
+    }
+    :where(html[data-theme="dark"]) .seller-units strong {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .seller-units small {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .seller-revenue {color:#d0d5de
+    }
+    :where(html[data-theme="dark"]) .import-panel {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .import-icon {background:#282928;color:#b8ccc1
+    }
+    :where(html[data-theme="dark"]) .import-panel h2, :where(html[data-theme="dark"]) .woo-connection-copy h2 {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .import-panel p, :where(html[data-theme="dark"]) .woo-connection-copy p {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .import-columns code {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .import-columns span {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .import-result {background:#282928;color:#baccbf
+    }
+    :where(html[data-theme="dark"]) .woo-connect-panel {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .woo-connection-mark {background:#282827;color:#cec3dc
+    }
+    :where(html[data-theme="dark"]) .connection-state.connected {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .connection-state.not-connected {color:#d2c6b1
+    }
+    :where(html[data-theme="dark"]) .woo-actions article {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .woo-actions h3 {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .woo-actions p {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .integration-note {border-left:2px solid #363e39;background:#282928;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .integration-note p {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .invoice-sheet {background:#2a2a2a;color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .invoice-head {border-bottom:2px solid #2d2f31
+    }
+    :where(html[data-theme="dark"]) .invoice-brand {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .invoice-head>div:first-child>span {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .invoice-number span {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .invoice-parties small {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .invoice-parties span {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .invoice-lines th {background:#292828;color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .invoice-lines td:first-child small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .invoice-total {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .invoice-total b, :where(html[data-theme="dark"]) .invoice-total strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .invoice-note {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-card {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-code {background:#282928;color:#b8ccc1
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-head h2 {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-head p {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-detail {border-top:1px solid #545453
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-detail strong {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-detail span {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-note {border-left:2px solid #363e39;background:#282928;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .warehouse-import-note p {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .import-progress {background:#282929;color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .import-mode-panel {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .import-mode-panel>div strong, :where(html[data-theme="dark"]) .import-mode-panel label b {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .import-mode-panel>div span, :where(html[data-theme="dark"]) .import-mode-panel label small {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .button-danger {color:#e3bfbe;background:#2a2a2a;border:1px solid #544f4f
+    }
+    :where(html[data-theme="dark"]) .button-danger:hover {background:#292727;border-color:#534a49
+    }
+    :where(html[data-theme="dark"]) .woo-product-manager {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .woo-product-manager>header h2 {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .woo-product-manager>header p {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .woo-product-search {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .woo-product-search input {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .woo-product-table th {background:#292828;color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .woo-product-table td {border-top:1px solid #545453;color:#d0d5de
+    }
+    :where(html[data-theme="dark"]) .woo-product-table td strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .woo-product-table td small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .woo-manager-message {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .woo-product-image {border:1px solid #545453;background:#292929;color:#bfc4cd
+    }
+    :where(html[data-theme="dark"]) .woo-ymm-lines span {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .woo-no-ymm {color:#c3c8d1
+    }
+    :where(html[data-theme="dark"]) .order-stock-warning {color:#d9c5a6!important
+    }
+    :where(html[data-theme="dark"]) .nav-sub-item {color:#b9bec7
+    }
+    :where(html[data-theme="dark"]) .website-orders-panel {border:1px solid #525250;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .website-orders-panel>header {border-bottom:1px solid #535251
+    }
+    :where(html[data-theme="dark"]) .website-orders-panel>header h2 {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .website-orders-panel>header p {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .website-pending-count {background:#282928;color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .website-orders-table th {background:#292928;color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .website-orders-table td {border-top:1px solid #545352;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .website-orders-table td>small, :where(html[data-theme="dark"]) .website-order-item small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .website-assign-select {border:1px solid #515150;background:#2a2a2a;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .website-muted {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .car-check-panel {border:1px solid #525353;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .car-check-title>span {background:#28292a;color:#b5c9e1
+    }
+    :where(html[data-theme="dark"]) .car-check-title small {color:#e7bdc7
+    }
+    :where(html[data-theme="dark"]) .car-check-title h2 {color:#dde2eb
+    }
+    :where(html[data-theme="dark"]) .car-check-title p {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .car-check-fields select {border:1px solid #515253;background:#2a2a2a;color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .car-check-foot {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .car-check-foot .text-button {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .car-check-results>header h2 {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .car-check-results>header p, :where(html[data-theme="dark"]) .car-check-results>header>span {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .car-part-card {border:1px solid #535352;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .car-part-image {background:#292929;color:#bec3cc
+    }
+    :where(html[data-theme="dark"]) .car-part-stock.in-stock {color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .car-part-stock.out-stock {color:#e7bebe
+    }
+    :where(html[data-theme="dark"]) .car-part-card h3 {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .car-part-card>small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .car-part-price {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .car-part-price del {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .car-check-pagination {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .car-check-results>.empty-state {border:1px solid #535352;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .warehouse-filter-export {border-top:1px solid #545453
+    }
+    :where(html[data-theme="dark"]) .warehouse-filter-export label span {color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .warehouse-filter-export select, :where(html[data-theme="dark"]) .warehouse-filter-export input {border:1px solid #515150;background:#2a2a2a;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .import-progress-panel {background:#2a2a2a;color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .import-progress-heading span, :where(html[data-theme="dark"]) .import-progress-meta {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .import-progress-heading>b {color:#b6c9e2
+    }
+    :where(html[data-theme="dark"]) .import-progress-bar {background:#272828
+    }
+    :where(html[data-theme="dark"]) .import-progress-bar::-webkit-progress-bar {background:#272828
+    }
+    :where(html[data-theme="dark"]) .import-progress-complete {border-color:#4e524f;background:#292929
+    }
+    :where(html[data-theme="dark"]) .import-progress-complete .import-progress-heading>b {color:#b0cec0
+    }
+    :where(html[data-theme="dark"]) .import-progress-error {border-color:#554f4e;background:#2a2929
+    }
+    :where(html[data-theme="dark"]) .import-progress-error .import-progress-heading>b {color:#e7bebc
+    }
+    :where(html[data-theme="dark"]) .import-result-error {background:#2a2828;color:#e3bfbe
+    }
+    :where(html[data-theme="dark"]) .inventory-filters {border:1px solid #525353;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-search, :where(html[data-theme="dark"]) .inventory-filter-select {border:1px solid #515253;background:#292929;color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-search:focus-within, :where(html[data-theme="dark"]) .inventory-filter-select:focus-within {border-color:#3f464f
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-search input, :where(html[data-theme="dark"]) .inventory-filter-select select {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-search input::placeholder {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-count {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-tabs {border-top:1px solid #535454
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-tabs button {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-tabs button:hover {color:#b6c9e2;background:#292929
+    }
+    :where(html[data-theme="dark"]) .inventory-filter-tabs button.active {border-bottom-color:#2d3a4c;color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .product-name {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .product-name:hover {color:#b6c9e2
+    }
+    :where(html[data-theme="dark"]) .inventory-context-menu {border:1px solid #515253;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .inventory-context-menu button {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .inventory-context-menu button:hover {background:#282929
+    }
+    :where(html[data-theme="dark"]) .inventory-context-menu .context-delete {color:#e6bfbd
+    }
+    :where(html[data-theme="dark"]) .inventory-context-menu .context-delete:hover {background:#2a2828
+    }
+    :where(html[data-theme="dark"]) .import-progress-importing .import-progress-heading>div::before {border:2px solid #515355;border-top-color:#2d3a4c
+    }
+    :where(html[data-theme="dark"]) .sell-action {border:1px solid #4e5155;background:#28292a;color:#b5c9e2
+    }
+    :where(html[data-theme="dark"]) .sell-action:hover {background:#272829;border-color:#4a4e53
+    }
+    :where(html[data-theme="dark"]) .delete-action:hover {color:#e6bfbd
+    }
+    :where(html[data-theme="dark"]) .inventory-table tbody tr.inventory-product-row:hover {background:#292929
+    }
+    :where(html[data-theme="dark"]) .inventory-table tbody tr.inventory-product-row:focus-visible {outline:2px solid #324039
+    }
+    :where(html[data-theme="dark"]) .orders-toolbar-options>label {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .orders-toolbar-options select {border:1px solid #515253;background:#2a2a2a;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .orders-toolbar-options>span {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .fitment-research-product {background:#292929
+    }
+    :where(html[data-theme="dark"]) .fitment-research-product>img {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .fitment-research-product strong {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .fitment-research-product span {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .fitment-research-summary {border-left:3px solid #2b3a32;background:#282928;color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .fitment-research-row-head strong {color:#dadfe8
+    }
+    :where(html[data-theme="dark"]) .fitment-evidence-badge.confirmed {background:#272827;color:#b4cdc0
+    }
+    :where(html[data-theme="dark"]) .fitment-evidence-badge.possible {background:#292826;color:#d5c6aa
+    }
+    :where(html[data-theme="dark"]) .fitment-research-meta {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .fitment-research-row p {color:#d1d6df
+    }
+    :where(html[data-theme="dark"]) .fitment-source-links a, :where(html[data-theme="dark"]) .fitment-all-sources a {color:#b5cae0
+    }
+    :where(html[data-theme="dark"]) .fitment-all-sources summary {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .fitment-research-disclaimer {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .fitment-research-state {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .fitment-research-state strong {color:#d5dae3
+    }
+    :where(html[data-theme="dark"]) .fitment-research-error {border:1px solid #554f4e;background:#2a2828;color:#e3bfbe
+    }
+    :where(html[data-theme="dark"]) .fitment-product-image {background:#2a2a2a;color:#c2c7d0
+    }
+    :where(html[data-theme="dark"]) .fitment-all-sources li {border-top:1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .fitment-all-sources li::before {background:#282929;color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .brand-icon { color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-section-label { color: #c6cbd4
+    }
+    :where(html[data-theme="dark"]) .nav-item { color: #b8bdc6
+    }
+    :where(html[data-theme="dark"]) .nav-item svg { color: #bdc2cb
+    }
+    :where(html[data-theme="dark"]) .nav-item:hover { background: #2a2a2a0e; color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-active { color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-active svg { color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .nav-count { background: #2a2a2a16
+    }
+    :where(html[data-theme="dark"]) .user-menu:hover { background: #2a2a2a0e
+    }
+    :where(html[data-theme="dark"]) .avatar { background: #27282a; color: #b6c9e2
+    }
+    :where(html[data-theme="dark"]) .topbar { border-color: #535355; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .global-search { border: 1px solid #515354; background: #292929; color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .global-search:focus-within { border-color: #3c4552; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .global-search input { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .global-search input::placeholder { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .global-search-scope { border: 1px solid #515253; background: #2a2a2a; color: #cfd4dd
+    }
+    :where(html[data-theme="dark"]) .global-search kbd { border: 1px solid #515253; background: #2a2a2a; color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .topbar-date { color: #ccd1da
+    }
+    :where(html[data-theme="dark"]) .topbar-avatar { background: #27282a; color: #b7c9e1
+    }
+    :where(html[data-theme="dark"]) .page-heading h1 { color: #dde2eb
+    }
+    :where(html[data-theme="dark"]) .page-heading p { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .button-primary { border-color: #2c3a4d
+    }
+    :where(html[data-theme="dark"]) .button-quiet { border-color: #515253; color: #d5dae3; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .button-quiet:hover { background: #292929
+    }
+    :where(html[data-theme="dark"]) .button:focus-visible, :where(html[data-theme="dark"]) .icon-button:focus-visible, :where(html[data-theme="dark"]) .nav-item:focus-visible { outline-color: #354252
+    }
+    :where(html[data-theme="dark"]) .select-field { border-color: #515354
+    }
+    :where(html[data-theme="dark"]) .inventory-table thead, :where(html[data-theme="dark"]) .orders-table th { background: #292929
+    }
+    :where(html[data-theme="dark"]) .inventory-table th { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .inventory-table td { border-color: #545555
+    }
+    :where(html[data-theme="dark"]) .sell-action { border: 1px solid #4e5256; background: #29292a; color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .sell-action:hover { background: #27282a
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis { border: 1px solid #525354; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis article { border-right: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis span { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis strong { color: #dde2eb
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-kpis .kpi-alert strong { color: #ecbdbc
+    }
+    :where(html[data-theme="dark"]) .dashboard-panel { border: 1px solid #525354; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .dashboard-panel-header { border-bottom: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .dashboard-panel-header h2 { color: #dce1ea
+    }
+    :where(html[data-theme="dark"]) .dashboard-panel-header p { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-panel-header .text-button { color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .dashboard-best-row { border-bottom: 1px solid #545555; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .dashboard-best-row:hover .best-product strong { color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .best-rank { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .best-product strong { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .best-product small { color: #c4c9d2
+    }
+    :where(html[data-theme="dark"]) .best-product i { background: #282829
+    }
+    :where(html[data-theme="dark"]) .best-stats strong { color: #d5dae3
+    }
+    :where(html[data-theme="dark"]) .best-stats small { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .dashboard-queue-row { border-bottom: 1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .queue-order { color: #d5dae3
+    }
+    :where(html[data-theme="dark"]) .dashboard-queue-row>div strong { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .dashboard-queue-row>div small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-empty { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-tabs button { border: 1px solid #525354; background: #2a2a2a; color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-tabs button.active { border-color: #2b2d30; color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .dashboard-table th { background: #292929; color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .dashboard-table td { border-top: 1px solid #545555; color: #d2d7e0
+    }
+    :where(html[data-theme="dark"]) .dashboard-table .mono { color: #ced3dc !important
+    }
+    :where(html[data-theme="dark"]) .dashboard-product-link { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .dashboard-product-link:hover { color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .dashboard-product-link small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-activity-row { border-bottom: 1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .dashboard-activity-row strong { color: #d7dce5
+    }
+    :where(html[data-theme="dark"]) .dashboard-activity-row p { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .dashboard-activity-row small { color: #c2c7d0
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid article { border-right: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid .warehouse-code { background: #28292a; color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid article>div small { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid article>strong { color: #dbe0e9
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid article>strong small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid article>i { background: #282829
+    }
+    :where(html[data-theme="dark"]) .dashboard-warehouse-grid footer { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .quick-sale-product { border: 1px solid #535355; background: #292929
+    }
+    :where(html[data-theme="dark"]) .quick-sale-icon { background: #27282a; color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .quick-sale-product>div strong { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .quick-sale-product>div small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .quick-sale-product>b { color: #dbe0e9
+    }
+    :where(html[data-theme="dark"]) .quick-sale-grid .field input, :where(html[data-theme="dark"]) .quick-sale-grid .field select, :where(html[data-theme="dark"]) .quick-sale-form .field input, :where(html[data-theme="dark"]) .quick-sale-form .field select { border: 1px solid #515354; background: #2a2a2a; color: #d5dae3
+    }
+    :where(html[data-theme="dark"]) .quick-sale-form .field>span { color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .quick-sale-total { border-top: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .quick-sale-total span { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .quick-sale-total strong { color: #dbe0e9
+    }
+    :where(html[data-theme="dark"]) .quick-sale-total small { color: #c4c9d2
+    }
+    :where(html[data-theme="dark"]) .search-feedback { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .connection-state.connected { color: #a8d1be
+    }
+    :where(html[data-theme="dark"]) .status-ready_to_pack { background: #28282a; color: #bac9db
+    }
+    :where(html[data-theme="dark"]) .status-pending_approval { background: #2a2926; color: #dac5a1
+    }
+    :where(html[data-theme="dark"]) .status-rejected { background: #2a2828; color: #e7bebe
+    }
+    :where(html[data-theme="dark"]) .status-accepted, :where(html[data-theme="dark"]) .status-packing { background: #2a2825; color: #d8c5a7
+    }
+    :where(html[data-theme="dark"]) .status-packed, :where(html[data-theme="dark"]) .status-shipped, :where(html[data-theme="dark"]) .status-completed { background: #272928; color: #a8d1be
+    }
+    :where(html[data-theme="dark"]) .status-cancelled { background: #2a2828; color: #e7bebe
+    }
+    :where(html[data-theme="dark"]) .approval-controls select { border: 1px solid #505253; background: #2a2a2a; color: #d6dbe4
+    }
+    :where(html[data-theme="dark"]) .cart-review-line { border-top: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .cart-review-line > span, :where(html[data-theme="dark"]) .cart-rejection-note { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .cart-item-pending { background: #2a2926; color: #dac5a1
+    }
+    :where(html[data-theme="dark"]) .cart-item-approved { background: #272928; color: #a8d1be
+    }
+    :where(html[data-theme="dark"]) .cart-item-rejected { background: #2a2828; color: #e7bebe
+    }
+    :where(html[data-theme="dark"]) .modal-header { border-color: #535455
+    }
+    :where(html[data-theme="dark"]) .modal-header h2 { color: #dbe0e9
+    }
+    @media (max-width: 820px) {
+        :where(html[data-theme="dark"]) .dashboard-kpis article { border-bottom: 1px solid #535455
+        }
+    }
+    @media (max-width: 560px) {
+        :where(html[data-theme="dark"]) .dashboard-warehouse-grid article { border-bottom: 1px solid #535455
+        }
+    }
+    :where(html[data-theme="dark"]) .login-mode-toggle { color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .approval-notice { border: 1px solid #4b524e; background: #282929; color: #b4cdc0
+    }
+    :where(html[data-theme="dark"]) .packer-alert-banner { border: 1px solid #4e5256; background: #28292a; color: #bec8d4
+    }
+    :where(html[data-theme="dark"]) .packer-alert-banner small { color: #bfc8d3
+    }
+    :where(html[data-theme="dark"]) .alert-bell, :where(html[data-theme="dark"]) .alert-status-dot { background: #26282a; color: #b4cae5
+    }
+    :where(html[data-theme="dark"]) .alert-enabled { border-color: #4e5350; background: #282929; color: #b8ccc1
+    }
+    :where(html[data-theme="dark"]) .alert-enabled small { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .alert-error, :where(html[data-theme="dark"]) .photo-feedback { color: #e5bfbd !important
+    }
+    :where(html[data-theme="dark"]) .photo-product-slots { border: 1px solid #525355; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .photo-product-slots>header strong { color: #d8dde6
+    }
+    :where(html[data-theme="dark"]) .photo-product-slots>header small { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .photo-slot { border: 1px dashed #4a4e52; background: #29292a; color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .photo-slot small { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .photo-slot-filled { border-color: #4e5350; background: #282929; color: #a8d1be
+    }
+    :where(html[data-theme="dark"]) .photo-slot-filled small { color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .photo-upload-row { border: 1px dashed #4a4e52; background: #29292a
+    }
+    :where(html[data-theme="dark"]) .photo-upload-row strong { color: #d8dde6
+    }
+    :where(html[data-theme="dark"]) .photo-upload-row small { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .photo-upload-row b { color: #b0caec
+    }
+    :where(html[data-theme="dark"]) .packing-photo-card { border: 1px solid #525354; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .packing-photo-card>a { background: #282929
+    }
+    :where(html[data-theme="dark"]) .packing-photo-details>strong { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .packing-photo-details>small { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .photo-delete { color: #e8bebc !important
+    }
+    :where(html[data-theme="dark"]) .photo-empty { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .photo-empty strong { color: #d5dae3
+    }
+    :where(html[data-theme="dark"]) .audit-retention { border: 1px solid #515254; background: #292929; color: #cfd4dd
+    }
+    :where(html[data-theme="dark"]) .audit-panel { border: 1px solid #515354; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .audit-panel>header { border-bottom: 1px solid #535355
+    }
+    :where(html[data-theme="dark"]) .audit-panel>header h2 { color: #dce1ea
+    }
+    :where(html[data-theme="dark"]) .audit-panel>header p { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .audit-panel>header>strong { background: #282929; color: #b8c9e0
+    }
+    :where(html[data-theme="dark"]) .audit-table th { background: #292929; color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .audit-table td { border-top: 1px solid #545555; color: #d5dae3
+    }
+    :where(html[data-theme="dark"]) .audit-table td strong { color: #dadfe8
+    }
+    :where(html[data-theme="dark"]) .audit-table td small { color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .audit-table tbody tr:hover { background: #29292a
+    }
+    :where(html[data-theme="dark"]) .session-pill { background: #292828; color: #e2c0bd
+    }
+    :where(html[data-theme="dark"]) .session-pill.session-active { background: #272928; color: #afcfbf
+    }
+    :where(html[data-theme="dark"]) .sales-history-search { border: 1px solid #515254; color: #c5cad3
+    }
+    :where(html[data-theme="dark"]) .sales-history-search input { color: #d8dde6
+    }
+    :where(html[data-theme="dark"]) .audit-pagination { border-top: 1px solid #545555; color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .gst-checkbox-control { border: 1px solid #525250; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .gst-checkbox-control strong { color: #d6dbe4
+    }
+    :where(html[data-theme="dark"]) .gst-checkbox-control small { color: #c6cbd4
+    }
+    :where(html[data-theme="dark"]) .sale-line-gst { color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .alternative-price small { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .mapping-price small { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .alternative-heading {
+  border-bottom: 1px solid #535455;
+  color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .alternative-row {
+  border-bottom: 1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .alternative-row:hover { background: #29292a
+    }
+    :where(html[data-theme="dark"]) .alternative-main strong { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .alternative-main span, :where(html[data-theme="dark"]) .alternative-stock span { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .alternative-row .alternative-price { color: #d9dee7
+    }
+    :where(html[data-theme="dark"]) .alternative-row .alternative-price small { color: #c7ccd5
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs { border-bottom: 1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs button { color: #c9ced7
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs button:hover { color: #b5c9e3; background: #292929
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs button.active { border-color: #525354; border-bottom-color: #575757; background: #2a2a2a; color: #b5c9e3
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs button b { background: #282829; color: #ced3dc
+    }
+    :where(html[data-theme="dark"]) .website-order-tabs button.active b { background: #272829; color: #b5c9e3
+    }
+    :where(html[data-theme="dark"]) .website-whatsapp-button { border-color: #4e534f; color: #afcfbf
+    }
+    :where(html[data-theme="dark"]) .website-whatsapp-button:hover { border-color: #474f4a; background: #282929
+    }
+    :where(html[data-theme="dark"]) .whatsapp-customer { border: 1px solid #525355; background: #292929; color: #aad1bc
+    }
+    :where(html[data-theme="dark"]) .whatsapp-customer strong { color: #d8dde6
+    }
+    :where(html[data-theme="dark"]) .whatsapp-customer>div span { color: #c8cdd6
+    }
+    :where(html[data-theme="dark"]) .whatsapp-compose .field textarea { border: 1px solid #515254; color: #d6dbe4
+    }
+    :where(html[data-theme="dark"]) .whatsapp-compose .field textarea:focus { border-color: #404852
+    }
+    :where(html[data-theme="dark"]) .whatsapp-note { border-left: 3px solid #3e464f; background: #282929; color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .sticker-generator-frame { border: 1px solid #525353; background: #292929
+    }
+    :where(html[data-theme="dark"]) .inventory-table tbody tr:hover { background: #292929
+    }
+    :where(html[data-theme="dark"]) .table-region .category-cell { color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .alternative-category { color: #cbd0d9
+    }
+    :where(html[data-theme="dark"]) .sell-action { border: 1px solid #2c3a4d; color: #ffffff
+    }
+    :where(html[data-theme="dark"]) .inventory-actions .row-action.icon-button { border-color: #525354; background: #2a2a2a
+    }
+    :where(html[data-theme="dark"]) .inventory-actions .row-action.icon-button:hover { border-color: #4b4e51; background: #292929; color: #bcc9d4
+    }
+    :where(html[data-theme="dark"]) .inventory-actions .delete-action { border: 1px solid #555050; background: #2a2a2a; color: #e2c0be
+    }
+    :where(html[data-theme="dark"]) .inventory-actions .delete-action:hover { border-color: #534a4a; background: #2a2929; color: #dec1bf
+    }
+    :where(html[data-theme="dark"]) .settings-section {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .setting-enabled {background:#272928;color:#b2cebe
+    }
+    :where(html[data-theme="dark"]) .setting-disabled {background:#282829;color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .qty-backorder {color:#dfc2b0;background:#2a2827
+    }
+    :where(html[data-theme="dark"]) .payment-link-amount {background:#292929
+    }
+    :where(html[data-theme="dark"]) .custom-payment-form, :where(html[data-theme="dark"]) .created-payment-link, :where(html[data-theme="dark"]) .payment-link-history {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .payment-link-mark, :where(html[data-theme="dark"]) .created-link-icon {background:#282928;color:#b4cdbe
+    }
+    :where(html[data-theme="dark"]) .created-payment-link {border-color:#4a504c;background:#292929
+    }
+    :where(html[data-theme="dark"]) .created-payment-link>a {color:#b2c9ec
+    }
+    :where(html[data-theme="dark"]) .payment-created {background:#282829;color:#bec8d4
+    }
+    :where(html[data-theme="dark"]) .payment-expired, :where(html[data-theme="dark"]) .payment-cancelled {background:#282829;color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .payment-paid {background:#272928;color:#b0cfbf
+    }
+    :where(html[data-theme="dark"]) .payment-partially_paid {background:#2a2926;color:#d8c6a3
+    }
+    :where(html[data-theme="dark"]) .payment-failed {background:#2a2828;color:#e9bebb
+    }
+    :where(html[data-theme="dark"]) .payment-link-list-amount .payment-failure-detail {color:#e0c0be
+    }
+    :where(html[data-theme="dark"]) .payment-webhook-help {border:1px solid #505254;background:#292929;color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .payment-webhook-help code {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .payment-order-failure {color:#e9bebb
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-panel, :where(html[data-theme="dark"]) .vin-vehicle-card, :where(html[data-theme="dark"]) .vin-part-group {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-title>span {background:#28292a;color:#b2c9eb
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-title small, :where(html[data-theme="dark"]) .vin-vehicle-card header small, :where(html[data-theme="dark"]) .vin-part-group-header small {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-fields .field>span {color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-fields input, :where(html[data-theme="dark"]) .vin-decoder-fields select {border:1px solid #515253;background:#2a2a2a;color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-fields .field>small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-foot .text-button {color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .vin-loading {background:#2a2a2a;color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .vin-loading strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .vin-badge {background:#272928;color:#b3cebf
+    }
+    :where(html[data-theme="dark"]) .vin-vehicle-facts strong {color:#d6dbe4
+    }
+    :where(html[data-theme="dark"]) .vin-research-notice {border:1px solid #54514a;background:#2a2927;color:#cfc6b3
+    }
+    :where(html[data-theme="dark"]) .vin-part-columns h4 {color:#d7dce5
+    }
+    :where(html[data-theme="dark"]) .vin-part-columns h4 span {background:#282829;color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .vin-inventory-row {border-top:1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .vin-inventory-row strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .vin-inventory-row small {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .vin-empty-note {color:#c6cbd4
+    }
+    :where(html[data-theme="dark"]) .vin-part-summary {border-left:3px solid #2f3b4b;background:#282929;color:#d2d7e0
+    }
+    :where(html[data-theme="dark"]) .vin-recommendations article {border-top:1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .vin-recommendations article strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .vin-recommendations article p {color:#d1d6df
+    }
+    :where(html[data-theme="dark"]) .vin-recommendations article>small {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .vin-recommendations article>a, :where(html[data-theme="dark"]) .vin-all-sources>a {color:#b6c9e2
+    }
+    :where(html[data-theme="dark"]) .vin-all-sources summary {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .vin-results-disclaimer {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .vin-category-inventory summary {color:#cfd4dd
+    }
+    :where(html[data-theme="dark"]) .vin-decode-note {border-left:3px solid #4c422e;background:#2a2927;color:#cfc6b5
+    }
+    :where(html[data-theme="dark"]) .vin-decode-sources {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .vin-decode-sources a {color:#b6c9e2
+    }
+    :where(html[data-theme="dark"]) .vin-mode-tabs button {background:#2a2a2a;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .vin-mode-tabs button.active {border-color:#2d3a4c;background:#28292a;color:#b4c9e6
+    }
+    :where(html[data-theme="dark"]) .vin-decoder-fields .field>span small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .button-passkey-login {border:1px solid #4e5053;background:#2a2a2a;color:#b7c9df
+    }
+    :where(html[data-theme="dark"]) .button-passkey-login:hover {border-color:#41484f;background:#29292a
+    }
+    :where(html[data-theme="dark"]) .passkey-manager>p {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .passkey-manager h3 {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .passkey-list article {border-bottom:1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .passkey-list article strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .passkey-list article span {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .passkey-help {border:1px solid #515355;background:#292929;color:#cdd2db!important
+    }
+    :where(html[data-theme="dark"]) .topbar-security-button {border:1px solid #515253;background:#2a2a2a;color:#d0d5de
+    }
+    :where(html[data-theme="dark"]) .topbar-security-button:hover {border-color:#454a4f;background:#29292a
+    }
+    :where(html[data-theme="dark"]) .session-takeover {border:1px solid #534d42;background:#2a2928
+    }
+    :where(html[data-theme="dark"]) .session-takeover>strong {color:#cec6b7
+    }
+    :where(html[data-theme="dark"]) .session-takeover>p {color:#d0d5de
+    }
+    :where(html[data-theme="dark"]) .alternative-loading {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .reports-page .report-section {border:1px solid #515354;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .reports-page .seller-revenue {color:#d3d8e1
+    }
+    :where(html[data-theme="dark"]) .activity-live-summary {border:1px solid #515351;background:#292929;color:#ced3dc
+    }
+    :where(html[data-theme="dark"]) .activity-live-summary>strong {color:#b7ccc0
+    }
+    :where(html[data-theme="dark"]) .activity-live-summary>span:nth-of-type(2) {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .activity-summary-total {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .activity-live-pulse, :where(html[data-theme="dark"]) .activity-user-indicator {background:#303336
+    }
+    :where(html[data-theme="dark"]) .activity-user-card {border:1px solid #525354;background:#2a2a2a;color:#d5dae3
+    }
+    :where(html[data-theme="dark"]) .activity-user-card:hover, :where(html[data-theme="dark"]) .activity-user-selected {border-color:#424952
+    }
+    :where(html[data-theme="dark"]) .activity-user-main>strong {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .activity-user-main>small, :where(html[data-theme="dark"]) .activity-user-last>small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .activity-user-status {background:#282929;color:#cacfd8
+    }
+    :where(html[data-theme="dark"]) .activity-user-status.online {background:#272928;color:#afcfbf
+    }
+    :where(html[data-theme="dark"]) .activity-user-last>span {color:#ccd1da
+    }
+    :where(html[data-theme="dark"]) .activity-user-card>svg {color:#c4c9d2
+    }
+    :where(html[data-theme="dark"]) .activity-user-detail {border:1px solid #515354;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .activity-user-detail>header {border-bottom:1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .activity-user-detail h2 {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .activity-user-detail header p {color:#c8cdd6
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-item {border-bottom:1px solid #545555
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-icon {background:#28292a;color:#b3cae7
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-icon.ended {background:#2a2828;color:#e2c0bc
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-item strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-item p {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-item time {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .activity-timeline-empty {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .pricing-history {border:1px solid #525355;background:#292929
+    }
+    :where(html[data-theme="dark"]) .pricing-history>div strong {color:#d5dae3
+    }
+    :where(html[data-theme="dark"]) .pricing-history>div span, :where(html[data-theme="dark"]) .pricing-history p {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .pricing-history li {border-top:1px solid #535455;color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .pricing-history li strong {color:#d7dce5
+    }
+    :where(html[data-theme="dark"]) .pricing-history li small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .sale-line-card {border:1px solid #535454;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .inline-check {color:#cbd0d9
+    }
+    :where(html[data-theme="dark"]) .cart-product-picker>small {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .cart-product-results {border:1px solid #515254;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .cart-product-results>span {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .cart-product-results>button {border-bottom:1px solid #545555;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .cart-product-results>button:hover {background:#282929
+    }
+    :where(html[data-theme="dark"]) .cart-product-results>button strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .cart-product-results>button small {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .cart-row-action {border:1px solid #4f5256;background:#29292a;color:#b2c9eb
+    }
+    :where(html[data-theme="dark"]) .cart-row-action:hover {background:#27282a
+    }
+    :where(html[data-theme="dark"]) .floating-cart {border:1px solid #57575740;color:#ffffff
+    }
+    :where(html[data-theme="dark"]) .floating-cart>b {background:#2a2a2a;color:#b8c8e5
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-item {border-bottom:1px solid #535455
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-product strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-product small {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-quantity {border:1px solid #525354
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-quantity button {background:#292929;color:#c0c8d1
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-quantity button:hover:not(:disabled) {background:#272829
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-line-total {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-footer>div span {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-footer>div strong {color:#dbe0e9
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-footer>div small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-empty {color:#c9ced7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-empty svg {color:#c0c5ce
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-empty strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-modal {border:1px solid #525355
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-modal>.modal-header {background:linear-gradient(110deg,#2a2a2a 0%,#29292a 100%)
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-summary {border-bottom:1px solid #545556;background:#29292a
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-summary>div span {color:#c7ccd5
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-summary>div strong {color:#d8dde6
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-summary>small {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-item {border-color:#545556
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-quantity button {background:#282929
+    }
+    :where(html[data-theme="dark"]) .cart-remove-button {color:#c5cad3
+    }
+    :where(html[data-theme="dark"]) .cart-remove-button:hover {border-color:#55504f;background:#2a2929;color:#e5bfbd
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-footer {border-top:1px solid #535455;background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .cart-empty-icon {background:#28292a;color:#b2c9eb
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-empty strong {color:#d9dee7
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-modal .modal-header .icon-button {background:#2a2a2a
+    }
+    :where(html[data-theme="dark"]) .shopping-cart-modal .modal-header .icon-button:hover {background:#282929
+    }
+    :where(html[data-theme="dark"]) .sale-line-head {color:#c7ccd5
+    }
+}

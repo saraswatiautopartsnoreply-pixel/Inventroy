@@ -45,6 +45,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^10.0.7",
     "oxlint": "^1.90.0",
+    "postcss": "^8.5.35",
     "vite": "^8.3.6"
   }
 }

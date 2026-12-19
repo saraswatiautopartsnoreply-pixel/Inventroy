@@ -1,5 +1,3 @@
-import './oe-update.css';
-import { useSparetoHelper } from './useSparetoHelper';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -7,9 +5,9 @@ import {
   ChevronRight, Clock3, LayoutDashboard, Link2, LogOut, MapPin, Menu, Plus,
   Search, Settings2, Shield, SlidersHorizontal, Users, Warehouse, X, KeyRound,
   ScanLine, Trash2, AlertTriangle, ClipboardList, PackageCheck, ShoppingCart,
-  BarChart3, FileSpreadsheet, PlugZap, Printer, FileUp, FileDown, UserRound, CarFront, MessageCircle,
+  BarChart3, FileSpreadsheet, PlugZap, Printer, FileUp, FileDown, UserRound, CarFront, MessageCircle, Moon, Sun, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
-import { demoActivity, demoProducts, demoUsers, defaultRacks, stockTotal, warehouses } from './data';
+import { defaultRacks, stockTotal, warehouses } from './data';
 import { parseProductCsv } from './csv';
 import JsBarcode from 'jsbarcode';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
@@ -60,9 +58,7 @@ async function api(path, options = {}) {
   }
   return result;
 }
-const readStore = (key, fallback) => {
-  try { const value = localStorage.getItem(`stockroom:${key}`); return value ? JSON.parse(value) : fallback; } catch { return fallback; }
-};
+
 
 function BarcodeMark({ value, compact = false }) {
   const barcodeRef = useRef(null);
@@ -102,93 +98,6 @@ function FitmentResearchModal({ research, onClose }) {
             <div className="fitment-research-disclaimer">AI research can be wrong. Verify fitment with the part manufacturer or an authoritative catalog before confirming compatibility.{result.cached ? ' This report is cached for up to 12 hours.' : ''}</div>
           </> : null}
     </div>
-  </Modal>;
-}
-
-function parseSparetoOeText(text) {
-  const lines = text.split(/\r?\n/);
-  const heading = lines.findIndex((line) => /^\s*OE numbers\s*:?\s*$/i.test(line));
-  const section = heading < 0 ? text : lines.slice(heading + 1).join('\n').split(/cross.reference numbers|vehicle applications|compatible vehicles/i)[0];
-  return section.split(/[,;\n]+/).map((value) => value.trim()).filter((value) => /\d/.test(value));
-}
-
-function OeUpdateModal({ lookup, onClose, onApprove, onOpenBrowser, onManualPreview, onBrowserPreview }) {
-  const { product, loading, error, result, saving } = lookup;
-  const [selected, setSelected] = useState([]);
-  const [manual, setManual] = useState(false);
-  const helper = useSparetoHelper(Boolean(lookup.browserAssisted && !manual), product, onBrowserPreview);
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [manualNumbers, setManualNumbers] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
-  const [manualError, setManualError] = useState('');
-  const [reviewing, setReviewing] = useState(false);
-  const tabRef = useRef(null);
-  const searchUrl = `https://spareto.com/products?keywords=${encodeURIComponent(product.sku)}`;
-  const closeTab = () => { try { tabRef.current?.close(); } catch { /* Browser may isolate the tab. */ } tabRef.current = null; };
-  useEffect(() => () => { try { tabRef.current?.close(); } catch { /* Browser may isolate the tab. */ } }, []);
-  const openTab = () => {
-    setManual(true); setManualError('');
-    if (tabRef.current && !tabRef.current.closed) { tabRef.current.focus(); return; }
-    const tab = window.open(searchUrl, '_blank');
-    if (tab) { try { tab.opener = null; } catch { /* Browser may isolate the tab. */ } tabRef.current = tab; }
-    else setManualError('The browser blocked the tab. Use the link below to open Spareto.');
-  };
-  const reviewManual = async () => {
-    setReviewing(true); setManualError('');
-    try {
-      await onManualPreview({ url: sourceUrl.trim(), numbers: parseSparetoOeText(manualNumbers), confirmed });
-      closeTab(); setManual(false);
-    } catch (failure) { setManualError(failure.message); }
-    finally { setReviewing(false); }
-  };
-  useEffect(() => {
-    setSelected((result?.numbers || []).filter((item) => !item.exists).map((item) => item.number));
-  }, [result]);
-  const toggle = (number) => setSelected((old) => old.includes(number) ? old.filter((item) => item !== number) : [...old, number]);
-  return <Modal title="Update OE number" onClose={onClose}>
-    <div className="oe-update-content">
-      <div className="oe-update-product"><strong>{productDisplayName(product)}</strong><span>SKU {product.sku} · {product.brand}</span></div>
-      {loading && <p role="status">{lookup.visible ? 'Complete any verification in the browser window. It will close after the lookup.' : 'Checking the Spareto catalogue. This may take a minute…'}</p>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {lookup.canOpenBrowser && <button type="button" className="button button-primary" onClick={onOpenBrowser}>Open browser for verification</button>}
-      {lookup.browserAssisted && !manual && <>
-        {['checking', 'searching', 'reviewing'].includes(helper.phase) && <p role="status">{helper.phase === 'checking' ? 'Checking for the browser helper…' : helper.phase === 'reviewing' ? 'Preparing the OE preview…' : 'Searching in your browser. Complete any verification on the Spareto tab.'}</p>}
-        {helper.phase === 'missing' && <div className="oe-update-manual">
-          <p>Install the Saraswati OE Helper once to fetch matching OE numbers automatically.</p>
-          <a className="button button-quiet" href="/downloads/saraswati-oe-helper.zip" download>Download browser helper</a>
-          <details><summary>Chrome / Edge installation</summary>
-            <ol><li>Extract the downloaded ZIP to a folder.</li><li>Open chrome://extensions or edge://extensions.</li><li>Enable Developer mode and choose Load unpacked.</li><li>Select the extracted folder and refresh inventory.</li></ol>
-          </details>
-          <button type="button" className="button button-quiet" onClick={helper.retry}>Check again</button>
-        </div>}
-        {helper.phase === 'error' && <><p className="form-error" role="alert">{helper.message}</p><button type="button" className="button button-quiet" onClick={helper.retry}>Retry lookup</button></>}
-      </>}
-      {lookup.canEnterManually && !manual && <button type="button" className="button button-quiet" onClick={openTab}>Open Spareto tab and enter numbers</button>}
-      {manual && <div className="oe-update-manual">
-        <p>Copy the matching product page URL and its OE numbers from Spareto. The tab opened by this app will close after review.</p>
-        <a href={searchUrl} target="_blank" rel="noreferrer">Open Spareto search</a>
-        <label className="field"><span>Spareto product page URL</span><input value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://spareto.com/products/…" /></label>
-        <label className="field"><span>OE numbers</span><textarea value={manualNumbers} onChange={(event) => setManualNumbers(event.target.value)} placeholder="Paste the OE Numbers section or numbers separated by commas or new lines" rows={5} /></label>
-        <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I checked that the Spareto page matches this SKU and brand.</label>
-        {manualError && <p role="alert" className="form-error">{manualError}</p>}
-        <button type="button" className="button button-primary" disabled={!sourceUrl.trim() || !manualNumbers.trim() || !confirmed || reviewing} onClick={reviewManual}>{reviewing ? 'Reviewing…' : 'Review numbers'}</button>
-      </div>}
-      {result && <>
-        {result.url && <p>Source · <a href={result.url} target="_blank" rel="noreferrer">{result.title || 'Spareto product page'}</a></p>}
-        {!result.numbers?.length ? <p>{result.message || 'No OE numbers were found for this product.'}</p> : <>
-          <p>Select the OE numbers to add. Existing numbers will be kept.</p>
-          <div className="oe-update-numbers">{result.numbers.map(({ number, exists }) => <label key={number}>
-            <input type="checkbox" checked={exists || selected.includes(number)} disabled={exists || saving} onChange={() => toggle(number)} />
-            <span>{number}</span>{exists && <small>Already saved</small>}
-          </label>)}</div>
-        </>}
-      </>}
-    </div>
-    <footer className="modal-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button>
-      <button className="button button-primary" disabled={loading || saving || !selected.length || !result?.token} onClick={() => onApprove(result.token, selected)}>
-        <Check size={16} /> {saving ? 'Saving…' : 'Approve and save'}
-      </button>
-    </footer>
   </Modal>;
 }
 
@@ -238,7 +147,7 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
   </Modal>;
 }
 
-function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, canEdit, allowZeroStockSales, onEdit, onDelete, onPrintLabel, onUpdateOe }) {
+function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, allowZeroStockSales, onEdit, onDelete, onPrintLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -250,7 +159,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
   }, [contextMenu]);
   const openContextMenu = (event, part) => {
     event.preventDefault();
-    const width = 260; const height = 220; const gap = 10;
+    const width = 260; const height = 162; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product: part, x, y });
@@ -282,7 +191,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
       </div>;
     })}</> : <div className="empty-state"><Link2 size={22} /><strong>No alternatives yet</strong><span>Add the same OE number to another product to link them.</span></div>}</div>
     <footer className="modal-actions"><span className="helper-text">Prices and availability update with inventory.</span><button className="button button-primary" onClick={onClose}>Done</button></footer>
-  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button>{canEdit && <button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onUpdateOe(part); }}><Link2 size={15} /> Update OE number</button>}<button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
+  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
 }
 function PasskeyManagerModal({ onClose }) {
   const [passkeys, setPasskeys] = useState([]);
@@ -346,16 +255,34 @@ function Login({ onLogin, onRegister, onPasskeyLogin, sessionNotice }) {
 }
 
 function App() {
-  const [products, setProducts] = useState(() => readStore('products', demoProducts));
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('stockroom:sidebar-collapsed') === 'true'; } catch { return false; }
+  });
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try { localStorage.setItem('stockroom:sidebar-collapsed', String(next)); } catch { /* Storage may be unavailable. */ }
+  };
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('stockroom:theme', next); } catch { /* Storage may be unavailable. */ }
+    setTheme(next);
+  };
+  const themeToggle = <button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} aria-pressed={theme === 'dark'}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>;
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState('');
   const [productPage, setProductPage] = useState(1);
-  const [productTotal, setProductTotal] = useState(demoProducts.length);
+  const [productTotal, setProductTotal] = useState(0);
   const [productSummary, setProductSummary] = useState(null);
   const [inventoryRevision, setInventoryRevision] = useState(0);
   // Team records are server-owned. Never render a stale browser cache or demo
   // roster before the authenticated API has returned the current members.
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
-  const [activity, setActivity] = useState(() => readStore('activity', demoActivity));
+  const [activity, setActivity] = useState([]);
   const [auditActivity, setAuditActivity] = useState({ events: [], sessions: [], retentionDays: 210 });
   const [auditLoading, setAuditLoading] = useState(false);
   const [customRacks, setCustomRacks] = useState([]);
@@ -382,9 +309,6 @@ function App() {
   const [modalProduct, setModalProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [altProduct, setAltProduct] = useState(null);
-  const [oeUpdate, setOeUpdate] = useState(null);
-  const oeRequestRef = useRef(0);
-  const oeAbortRef = useRef(null);
   const [toast, setToast] = useState('');
   const [rackWarehouse, setRackWarehouse] = useState('KG');
   const [newRack, setNewRack] = useState('');
@@ -429,13 +353,13 @@ function App() {
   const canManageTeam = ROLE_PERMISSIONS[currentUser?.role]?.team;
   const racks = useMemo(() => [...new Set([...defaultRacks, ...customRacks, ...products.flatMap((product) => product.locations.map((location) => location.rack).filter((rack) => rack !== 'BACKORDER'))])].sort(), [customRacks, products]);
 
-  useEffect(() => { localStorage.setItem('stockroom:activity', JSON.stringify(activity)); }, [activity]);
+
   useEffect(() => { api('/auth/me').then((result) => { setCurrentUser(result.user); setPage((current) => allowedPageFor(current, result.user)); }).catch(() => setCurrentUser(null)).finally(() => setAuthLoading(false)); }, []);
   useEffect(() => {
     const handleSessionEnd = (event) => {
       if (!currentUser || !['SESSION_REPLACED', 'SESSION_EXPIRED'].includes(event.detail?.code)) return;
       setSessionNotice(event.detail.code === 'SESSION_REPLACED' ? 'This account was signed in on another device, so this session was signed out.' : 'Your 12-hour sign-in session expired. Please sign in again.');
-      setCurrentUser(null); setOrders([]); setPasskeyManagerOpen(false); setPage('Overview');
+      setCurrentUser(null); setProducts([]); setProductTotal(0); setProductSummary(null); setProductsLoading(true); setProductsError(''); setActivity([]); setOrders([]); setPasskeyManagerOpen(false); setPage('Overview');
     };
     window.addEventListener('stockroom:auth-expired', handleSessionEnd);
     return () => window.removeEventListener('stockroom:auth-expired', handleSessionEnd);
@@ -492,7 +416,10 @@ function App() {
     if (!currentUser || currentUser.role === 'Packer' || !['Inventory', 'Overview'].includes(page) || query.trim().length >= 2) return undefined;
     let active = true;
     const parameters = new URLSearchParams({ page: String(productPage), limit: String(PRODUCT_PAGE_SIZE), warehouse: page === 'Inventory' ? warehouseFilter : 'all', stock: page === 'Inventory' ? stockFilter : 'all', category: page === 'Inventory' ? categoryFilter : 'all', carType: page === 'Inventory' ? carTypeFilter : 'all' });
-    api(`/products?${parameters}`).then((result) => { if (active) { setProducts(result.items); setProductTotal(result.total); } }).catch(() => {});
+    setProductsLoading(true); setProductsError('');
+    api(`/products?${parameters}`).then((result) => { if (active) { setProducts(result.items); setProductTotal(result.total); } })
+      .catch((failure) => { if (active) { setProducts([]); setProductTotal(0); setProductsError(failure.message); } })
+      .finally(() => { if (active) setProductsLoading(false); });
     return () => { active = false; };
   }, [currentUser, page, productPage, query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, inventoryRevision]);
   useEffect(() => {
@@ -608,52 +535,7 @@ function App() {
     setCurrentUser(result.user); setPage(result.user.role === 'Packer' ? 'Packing' : 'Overview');
   };
   const handleRegister = async (payload) => api('/auth/register', { method: 'POST', body: JSON.stringify(payload) });
-  const handleLogout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setOrders([]); setPage('Overview'); setSessionNotice(''); } };
-  const openOeUpdate = async (product, visible = false) => {
-    oeAbortRef.current?.abort();
-    const controller = new AbortController();
-    oeAbortRef.current = controller;
-    const requestId = ++oeRequestRef.current;
-    setOeUpdate({ product, loading: true, visible, result: null, error: '' });
-    try {
-      const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup`, { method: 'POST', body: JSON.stringify({ visible }), signal: controller.signal });
-      if (requestId === oeRequestRef.current) {
-        if (result.mode === 'browser') setOeUpdate({ product, loading: false, browserAssisted: true, canEnterManually: true, error: '' });
-        else setOeUpdate({ product, loading: false, result, error: '' });
-      }
-    } catch (failure) {
-      if (requestId === oeRequestRef.current && !controller.signal.aborted) setOeUpdate({
-        product, loading: false, result: null, error: failure.message,
-        canOpenBrowser: failure.code === 'SPARETO_LOCAL_VERIFICATION',
-        canEnterManually: ['SPARETO_LOCAL_VERIFICATION', 'SPARETO_VERIFICATION_REQUIRED'].includes(failure.code),
-      });
-    }
-  };
-  const previewManualOe = async (payload) => {
-    const product = oeUpdate.product;
-    const requestId = oeRequestRef.current;
-    const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/manual-preview`, { method: 'POST', body: JSON.stringify(payload) });
-    if (requestId === oeRequestRef.current) setOeUpdate({ product, loading: false, result, error: '' });
-  };
-  const previewBrowserOe = async (payload) => {
-    const product = oeUpdate.product;
-    const requestId = oeRequestRef.current;
-    const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/browser-preview`, { method: 'POST', body: JSON.stringify(payload) });
-    if (requestId === oeRequestRef.current) setOeUpdate({ product, loading: false, result, error: '' });
-  };
-  const approveOeUpdate = async (token, numbers) => {
-    const product = oeUpdate.product;
-    setOeUpdate((old) => ({ ...old, saving: true, error: '' }));
-    try {
-      const { product: saved, added } = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/approve`, { method: 'POST', body: JSON.stringify({ token, numbers }) });
-      setProducts((old) => old.map((item) => item.id === saved.id ? saved : item));
-      setSearchResponse((old) => old ? { ...old, items: old.items.map((item) => item.id === saved.id ? saved : item) } : old);
-      setInventoryRevision((old) => old + 1);
-      setOeUpdate(null);
-      setToast(`${added} OE number${added === 1 ? '' : 's'} added to ${saved.sku}`);
-    } catch (failure) { setOeUpdate((old) => old ? { ...old, saving: false, error: failure.message } : old); }
-  };
-  const closeOeUpdate = () => { oeRequestRef.current += 1; oeAbortRef.current?.abort(); setOeUpdate(null); };
+  const handleLogout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setProducts([]); setProductTotal(0); setProductSummary(null); setProductsLoading(true); setProductsError(''); setActivity([]); setSearchResponse(null); setQuery(''); setOrders([]); setPage('Overview'); setSessionNotice(''); } };
   const saveProduct = async (payload) => {
     try {
       const result = await api(payload.id ? `/products/${encodeURIComponent(payload.id)}` : '/products', { method: payload.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
@@ -694,9 +576,7 @@ function App() {
   });
   const searchProducts = query.trim().length < 2 || searchError || !searchResponse
     ? query.trim().length >= 2 && !searchError && !searchResponse ? [] : localQueryProducts
-    : searchResponse.source === 'demo'
-      ? [...new Map([...searchResponse.items, ...localQueryProducts].map((item) => [item.sku, item])).values()]
-      : searchResponse.items;
+    : searchResponse.items;
   const filteredProducts = searchProducts.filter((p) => {
     const warehouseMatch = warehouseFilter === 'all' || p.locations.some((loc) => loc.warehouse === warehouseFilter);
     const quantity = availableFor(p, warehouseFilter);
@@ -882,7 +762,7 @@ function App() {
   const exportProducts = (warehouse, filterBy = '', filterValue = '') => { const params = new URLSearchParams({ warehouse }); if (filterBy) { params.set('filterBy', filterBy); params.set('filterValue', filterValue.trim()); } const anchor = document.createElement('a'); anchor.href = `/api/products/export?${params.toString()}`; document.body.appendChild(anchor); anchor.click(); anchor.remove(); setToast(`${warehouse} ${filterBy ? `${filterBy} filtered` : 'full warehouse'} export started`); };
 
   if (authLoading) return <div className="auth-loading"><span className="live-dot" /> Checking your secure session…</div>;
-  if (!currentUser) return <Login onLogin={handleLogin} onRegister={handleRegister} onPasskeyLogin={handlePasskeyLogin} sessionNotice={sessionNotice} />;
+  if (!currentUser) return <>{<div className="login-theme-toggle">{themeToggle}</div>}<Login onLogin={handleLogin} onRegister={handleRegister} onPasskeyLogin={handlePasskeyLogin} sessionNotice={sessionNotice} /></>;
 
   const totalUnits = productSummary?.totalUnits ?? products.reduce((sum, p) => sum + stockTotal(p), 0);
   const lowStock = productSummary?.lowStock ?? products.filter((p) => availableFor(p) <= Number(p.reorderPoint || 5)).length;
@@ -890,15 +770,15 @@ function App() {
   const recentWebsiteOrderCount = orders.filter((order) => order.source === 'woocommerce' && order.status === 'ready_to_pack' && !order.assignedTo && isOrderWithin(order)).length;
   const pageTitle = page;
 
-  return <div className="app-shell">
-    <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
+  return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
       <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id }) => currentUser.role === 'Packer' ? ['Orders', 'Packing'].includes(id) : (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin')).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}<button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button></Fragment>)}</nav>
       <div className="sidebar-bottom"><div className="warehouse-status"><span className="live-dot" /><div><strong>Inventory service</strong><small>Connected</small></div><span className="sync-pulse" /></div><button className="user-menu" onClick={handleLogout}><span className="avatar">{currentUser.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span><span className="user-info"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span><LogOut size={16} /></button></div>
     </aside>
     {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
     <main className="main-content">
-      <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>{currentUser.role !== 'Packer' && <label className="global-search"><Search size={19} /><input ref={searchInputRef} value={query} onChange={(event) => updateGlobalSearch(event.target.value)} placeholder={searchScope === 'website' ? 'Search website products by name or SKU' : 'Search part number, OE number, brand or vehicle'} aria-label={searchScope === 'website' ? 'Search website products' : 'Search inventory'} /><select className="global-search-scope" aria-label="Search in" value={searchScope} onChange={(event) => selectSearchScope(event.target.value)}><option value="inventory">Inventory</option><option value="website">Website products</option></select><kbd>/</kbd></label>}<div className="topbar-right"><span className="topbar-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><button className="topbar-security-button" type="button" onClick={() => setPasskeyManagerOpen(true)}><KeyRound size={15} /><span>Passkeys</span></button><button className="topbar-avatar" type="button" onClick={() => setPasskeyManagerOpen(true)} aria-label="Manage passkeys" title="Passkeys & account security">{currentUser.name.slice(0, 1)}</button></div></header>
+      <header className="topbar"><button className="sidebar-toggle" type="button" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!sidebarCollapsed} aria-controls="main-sidebar" title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button><button className="mobile-menu icon-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>{currentUser.role !== 'Packer' && <label className="global-search"><Search size={19} /><input ref={searchInputRef} value={query} onChange={(event) => updateGlobalSearch(event.target.value)} placeholder={searchScope === 'website' ? 'Search website products by name or SKU' : 'Search part number, OE number, brand or vehicle'} aria-label={searchScope === 'website' ? 'Search website products' : 'Search inventory'} /><select className="global-search-scope" aria-label="Search in" value={searchScope} onChange={(event) => selectSearchScope(event.target.value)}><option value="inventory">Inventory</option><option value="website">Website products</option></select><kbd>/</kbd></label>}<div className="topbar-right">{themeToggle}<span className="topbar-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><button className="topbar-security-button" type="button" onClick={() => setPasskeyManagerOpen(true)}><KeyRound size={15} /><span>Passkeys</span></button><button className="topbar-avatar" type="button" onClick={() => setPasskeyManagerOpen(true)} aria-label="Manage passkeys" title="Passkeys & account security">{currentUser.name.slice(0, 1)}</button></div></header>
       <div className="page-wrap" key={page}>
         {page === 'Inventory' && <>
           <section className="page-heading"><div><h1>Inventory</h1><p>Track parts across every warehouse.</p></div>{canEdit && <button className="button button-primary" onClick={addNewProduct}><Plus size={17} /> Add product</button>}</section>
@@ -906,11 +786,12 @@ function App() {
             <div className="inventory-filter-controls"><label className="inventory-filter-select"><MapPin size={16} /><select value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}><option value="all">All warehouses</option>{warehouses.map((w) => <option key={w.code} value={w.code}>{w.code} · {w.name}</option>)}</select><ChevronDown size={15} /></label><label className="inventory-filter-select"><select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{productCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select><ChevronDown size={15} /></label><label className="inventory-filter-select"><select aria-label="Filter by car type" value={carTypeFilter} onChange={(e) => setCarTypeFilter(e.target.value)}><option value="all">All car types</option><option value="Diesel">Diesel</option><option value="Petrol">Petrol</option><option value="EV">EV</option></select><ChevronDown size={15} /></label><span className="inventory-filter-count">{query.trim().length === 1 ? `${filteredProducts.length} products on this page` : `${productTotal.toLocaleString('en-IN')} parts`}</span></div>
             <div className="inventory-filter-tabs" role="tablist" aria-label="Filter by stock status">{[['all', 'All'], ['in', 'In stock'], ['low', 'Low stock'], ['out', 'Out of stock']].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={stockFilter === value} className={stockFilter === value ? 'active' : ''} onClick={() => setStockFilter(value)}>{label}</button>)}</div>
           </section>
-          {searchPending && <p className="search-feedback" role="status">Searching products…</p>}
+          {searchPending && <p className="search-feedback" role="status">Loading products…</p>}
           {!searchPending && query.trim().length === 1 && <p className="search-feedback" role="status">Enter at least 2 characters to search the full catalog.</p>}
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
           {!searchPending && searchResponse && query.trim().length >= 2 && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · Redis cache' : ''}</p>}
-          <InventoryTable products={filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onUpdateOe={openOeUpdate} />
+          {productsError && query.trim().length < 2 && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
+          <InventoryTable products={productsLoading && query.trim().length < 2 ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (query.trim().length < 2 && productsLoading)} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
         </>}
         {page === 'Overview' && <Overview products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={orders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
@@ -933,8 +814,7 @@ function App() {
       </div>
     </main>
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
-    {oeUpdate && <OeUpdateModal lookup={oeUpdate} onClose={closeOeUpdate} onApprove={approveOeUpdate} onOpenBrowser={() => openOeUpdate(oeUpdate.product, true)} onManualPreview={previewManualOe} onBrowserPreview={previewBrowserOe} />}
-    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} canEdit={canEdit} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onUpdateOe={openOeUpdate} />}
+    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
     {quickSellProduct && <QuickSaleModal key={quickSellProduct.id} product={quickSellProduct} packers={packers} loading={packerLoading} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} salesRequest={isSalesPerson} user={currentUser} onWarehouseChange={loadPackers} onClose={() => setQuickSellProduct(null)} onSave={createQuickSale} />}
@@ -949,7 +829,7 @@ function App() {
   </div>;
 }
 
-function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel, onUpdateOe }) {
+function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -962,7 +842,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
   const openContextMenu = (event, product) => {
     if (!canEdit) return;
     event.preventDefault();
-    const width = 260; const height = 220; const gap = 10;
+    const width = 260; const height = 162; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product, x, y });
@@ -984,7 +864,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
       <td className="product-cell"><button className="product-name" onClick={(event) => { event.stopPropagation(); onAlternatives(product, allProducts); }} title="View OE alternatives">{displayName}</button></td>
       <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td><span className={'quantity ' + (qty < 0 ? 'qty-backorder' : qty === 0 ? 'qty-zero' : qty <= Number(product.reorderPoint || 5) ? 'qty-low' : 'qty-good')}>{qty} {product.unit || 'PCS'}</span>{qty < 0 && <span className="low-note">Backorder</span>}{qty > 0 && qty <= Number(product.reorderPoint || 5) && <span className="low-note">Low stock</span>}</td><td className="location-cell">{product.locations.filter((loc) => warehouseFilter === 'all' || loc.warehouse === warehouseFilter).map((loc) => <span key={loc.warehouse + '-' + loc.rack}>{loc.warehouse ? <><b>{loc.warehouse}</b>{loc.rack && <> · {loc.rack === 'BACKORDER' ? 'Backorder' : loc.rack}</>}</> : loc.rack}</span>)}</td><td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td>
     </tr>;
-  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onUpdateOe(product); }}><Link2 size={15} /> Update OE number</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
 }
 function Overview({ products, totalSkus, productSummary, activity, orders, report, totalUnits, lowStock, canEdit, canSell, allowZeroStockSales, onInventory, onImport, onAddProduct, onSell, onPacking, onActivity, onSalesHistory, onOpenProduct }) {
   const [warehouse, setWarehouse] = useState('all');
