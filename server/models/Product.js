@@ -22,7 +22,7 @@ const productSchema = new mongoose.Schema({
   oeSources: { type: [new mongoose.Schema({
     numbers: { type: [String], default: [] },
     url: { type: String, required: true },
-    method: { type: String, enum: ['catalogue', 'manual'], default: 'catalogue' },
+    method: { type: String, enum: ['catalogue', 'manual', 'browser'], default: 'catalogue' },
     approvedBy: { type: String, required: true },
     approvedAt: { type: Date, required: true },
   }, { _id: false })], default: [] },

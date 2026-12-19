@@ -69,5 +69,9 @@ test('lookup approval adds only previewed numbers to the selected product', asyn
     const manual = await (await post('/oe-lookup/manual-preview', { url: 'https://spareto.com/products/mahle/lx-61', numbers: ['MANUAL 789'], confirmed: true })).json();
     assert.equal((await post('/oe-lookup/approve', { token: manual.token, numbers: ['MANUAL 789'] })).status, 200);
     assert.equal(product.oeSources.method, 'manual');
+    assert.equal((await post('/oe-lookup/browser-preview', { url: 'https://spareto.com/products/other/lx-61', title: 'OTHER LX-61', numbers: ['BROWSER 123'] })).status, 400);
+    const browser = await (await post('/oe-lookup/browser-preview', { url: 'https://spareto.com/products/mahle/lx-61', title: 'MAHLE LX-61', numbers: ['BROWSER 123'] })).json();
+    assert.equal((await post('/oe-lookup/approve', { token: browser.token, numbers: ['BROWSER 123'] })).status, 200);
+    assert.equal(product.oeSources.method, 'browser');
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });

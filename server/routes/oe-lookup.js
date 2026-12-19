@@ -119,20 +119,22 @@ export function registerOeLookupRoutes(context, { lookup = runLookup } = {}) {
     } catch (error) { return next(error); }
   });
 
-  app.post('/api/products/:id/oe-lookup/manual-preview', requireAuth, requireManager, async (request, response, next) => {
+  app.post(['/api/products/:id/oe-lookup/manual-preview', '/api/products/:id/oe-lookup/browser-preview'], requireAuth, requireManager, async (request, response, next) => {
     try {
       if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'MongoDB is required for OE updates.' });
       const product = await loadProduct(request.params.id);
       if (!product || product.active === false) return response.status(404).json({ error: 'Product not found.' });
-      const { url, numbers: input, confirmed } = request.body || {};
+      const { url, numbers: input, confirmed, title } = request.body || {};
+      const browser = request.path.endsWith('/browser-preview');
       let article = '';
       try { article = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).at(-1)); } catch { /* Invalid source. */ }
-      if (confirmed !== true || !validSource(url) || oeKey(article) !== oeKey(product.sku)) {
+      if ((!browser && confirmed !== true) || (browser && (!oeKey(product.brand) || !oeKey(String(title || '') + ' ' + String(url || '')).includes(oeKey(product.brand))))
+        || !validSource(url) || oeKey(article) !== oeKey(product.sku)) {
         return response.status(400).json({ error: 'Enter the matching Spareto product page URL and confirm the SKU and brand.' });
       }
       const numbers = cleanOeNumbers(input);
       if (!numbers.length) return response.status(400).json({ error: 'Enter at least one OE number.' });
-      return response.json({ ...createPreview(product, request.user.id, numbers, url, 'manual'), title: 'Manually verified on Spareto' });
+      return response.json({ ...createPreview(product, request.user.id, numbers, url, browser ? 'browser' : 'manual'), title: browser ? String(title || 'Spareto product').slice(0, 160) : 'Manually verified on Spareto' });
     } catch (error) { return next(error); }
   });
 

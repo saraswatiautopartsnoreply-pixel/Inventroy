@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Saraswati OE Helper",
+  "version": "1.0.0",
+  "description": "Read a matching Spareto product's OE numbers for review in Saraswati Inventory.",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://spareto.com/*",
+    "https://www.spareto.com/*",
+    "https://inventroy-d06m.onrender.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://inventroy-d06m.onrender.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["inventory.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://spareto.com/*", "https://www.spareto.com/*"],
+      "js": ["spareto.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

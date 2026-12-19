@@ -1,4 +1,5 @@
 import './oe-update.css';
+import { useSparetoHelper } from './useSparetoHelper';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -111,10 +112,11 @@ function parseSparetoOeText(text) {
   return section.split(/[,;\n]+/).map((value) => value.trim()).filter((value) => /\d/.test(value));
 }
 
-function OeUpdateModal({ lookup, onClose, onApprove, onOpenBrowser, onManualPreview }) {
+function OeUpdateModal({ lookup, onClose, onApprove, onOpenBrowser, onManualPreview, onBrowserPreview }) {
   const { product, loading, error, result, saving } = lookup;
   const [selected, setSelected] = useState([]);
   const [manual, setManual] = useState(false);
+  const helper = useSparetoHelper(Boolean(lookup.browserAssisted && !manual), product, onBrowserPreview);
   const [sourceUrl, setSourceUrl] = useState('');
   const [manualNumbers, setManualNumbers] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -149,7 +151,18 @@ function OeUpdateModal({ lookup, onClose, onApprove, onOpenBrowser, onManualPrev
       {loading && <p role="status">{lookup.visible ? 'Complete any verification in the browser window. It will close after the lookup.' : 'Checking the Spareto catalogue. This may take a minute…'}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {lookup.canOpenBrowser && <button type="button" className="button button-primary" onClick={onOpenBrowser}>Open browser for verification</button>}
-      {lookup.browserAssisted && !manual && <p role="status">Open Spareto in your browser, then copy the OE Numbers section from the matching product page.</p>}
+      {lookup.browserAssisted && !manual && <>
+        {['checking', 'searching', 'reviewing'].includes(helper.phase) && <p role="status">{helper.phase === 'checking' ? 'Checking for the browser helper…' : helper.phase === 'reviewing' ? 'Preparing the OE preview…' : 'Searching in your browser. Complete any verification on the Spareto tab.'}</p>}
+        {helper.phase === 'missing' && <div className="oe-update-manual">
+          <p>Install the Saraswati OE Helper once to fetch matching OE numbers automatically.</p>
+          <a className="button button-quiet" href="/downloads/saraswati-oe-helper.zip" download>Download browser helper</a>
+          <details><summary>Chrome / Edge installation</summary>
+            <ol><li>Extract the downloaded ZIP to a folder.</li><li>Open chrome://extensions or edge://extensions.</li><li>Enable Developer mode and choose Load unpacked.</li><li>Select the extracted folder and refresh inventory.</li></ol>
+          </details>
+          <button type="button" className="button button-quiet" onClick={helper.retry}>Check again</button>
+        </div>}
+        {helper.phase === 'error' && <><p className="form-error" role="alert">{helper.message}</p><button type="button" className="button button-quiet" onClick={helper.retry}>Retry lookup</button></>}
+      </>}
       {lookup.canEnterManually && !manual && <button type="button" className="button button-quiet" onClick={openTab}>Open Spareto tab and enter numbers</button>}
       {manual && <div className="oe-update-manual">
         <p>Copy the matching product page URL and its OE numbers from Spareto. The tab opened by this app will close after review.</p>
@@ -622,6 +635,12 @@ function App() {
     const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/manual-preview`, { method: 'POST', body: JSON.stringify(payload) });
     if (requestId === oeRequestRef.current) setOeUpdate({ product, loading: false, result, error: '' });
   };
+  const previewBrowserOe = async (payload) => {
+    const product = oeUpdate.product;
+    const requestId = oeRequestRef.current;
+    const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/browser-preview`, { method: 'POST', body: JSON.stringify(payload) });
+    if (requestId === oeRequestRef.current) setOeUpdate({ product, loading: false, result, error: '' });
+  };
   const approveOeUpdate = async (token, numbers) => {
     const product = oeUpdate.product;
     setOeUpdate((old) => ({ ...old, saving: true, error: '' }));
@@ -914,7 +933,7 @@ function App() {
       </div>
     </main>
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
-    {oeUpdate && <OeUpdateModal lookup={oeUpdate} onClose={closeOeUpdate} onApprove={approveOeUpdate} onOpenBrowser={() => openOeUpdate(oeUpdate.product, true)} onManualPreview={previewManualOe} />}
+    {oeUpdate && <OeUpdateModal lookup={oeUpdate} onClose={closeOeUpdate} onApprove={approveOeUpdate} onOpenBrowser={() => openOeUpdate(oeUpdate.product, true)} onManualPreview={previewManualOe} onBrowserPreview={previewBrowserOe} />}
     {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} canEdit={canEdit} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onUpdateOe={openOeUpdate} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
