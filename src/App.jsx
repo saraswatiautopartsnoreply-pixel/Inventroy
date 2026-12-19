@@ -1,3 +1,4 @@
+import './oe-update.css';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -103,6 +104,81 @@ function FitmentResearchModal({ research, onClose }) {
   </Modal>;
 }
 
+function parseSparetoOeText(text) {
+  const lines = text.split(/\r?\n/);
+  const heading = lines.findIndex((line) => /^\s*OE numbers\s*:?\s*$/i.test(line));
+  const section = heading < 0 ? text : lines.slice(heading + 1).join('\n').split(/cross.reference numbers|vehicle applications|compatible vehicles/i)[0];
+  return section.split(/[,;\n]+/).map((value) => value.trim()).filter((value) => /\d/.test(value));
+}
+
+function OeUpdateModal({ lookup, onClose, onApprove, onOpenBrowser, onManualPreview }) {
+  const { product, loading, error, result, saving } = lookup;
+  const [selected, setSelected] = useState([]);
+  const [manual, setManual] = useState(false);
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [manualNumbers, setManualNumbers] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [manualError, setManualError] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const tabRef = useRef(null);
+  const searchUrl = `https://spareto.com/products?keywords=${encodeURIComponent(product.sku)}`;
+  const closeTab = () => { try { tabRef.current?.close(); } catch { /* Browser may isolate the tab. */ } tabRef.current = null; };
+  useEffect(() => () => { try { tabRef.current?.close(); } catch { /* Browser may isolate the tab. */ } }, []);
+  const openTab = () => {
+    setManual(true); setManualError('');
+    if (tabRef.current && !tabRef.current.closed) { tabRef.current.focus(); return; }
+    const tab = window.open(searchUrl, '_blank');
+    if (tab) { try { tab.opener = null; } catch { /* Browser may isolate the tab. */ } tabRef.current = tab; }
+    else setManualError('The browser blocked the tab. Use the link below to open Spareto.');
+  };
+  const reviewManual = async () => {
+    setReviewing(true); setManualError('');
+    try {
+      await onManualPreview({ url: sourceUrl.trim(), numbers: parseSparetoOeText(manualNumbers), confirmed });
+      closeTab(); setManual(false);
+    } catch (failure) { setManualError(failure.message); }
+    finally { setReviewing(false); }
+  };
+  useEffect(() => {
+    setSelected((result?.numbers || []).filter((item) => !item.exists).map((item) => item.number));
+  }, [result]);
+  const toggle = (number) => setSelected((old) => old.includes(number) ? old.filter((item) => item !== number) : [...old, number]);
+  return <Modal title="Update OE number" onClose={onClose}>
+    <div className="oe-update-content">
+      <div className="oe-update-product"><strong>{productDisplayName(product)}</strong><span>SKU {product.sku} · {product.brand}</span></div>
+      {loading && <p role="status">{lookup.visible ? 'Complete any verification in the browser window. It will close after the lookup.' : 'Checking the Spareto catalogue. This may take a minute…'}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {lookup.canOpenBrowser && <button type="button" className="button button-primary" onClick={onOpenBrowser}>Open browser for verification</button>}
+      {lookup.browserAssisted && !manual && <p role="status">Open Spareto in your browser, then copy the OE Numbers section from the matching product page.</p>}
+      {lookup.canEnterManually && !manual && <button type="button" className="button button-quiet" onClick={openTab}>Open Spareto tab and enter numbers</button>}
+      {manual && <div className="oe-update-manual">
+        <p>Copy the matching product page URL and its OE numbers from Spareto. The tab opened by this app will close after review.</p>
+        <a href={searchUrl} target="_blank" rel="noreferrer">Open Spareto search</a>
+        <label className="field"><span>Spareto product page URL</span><input value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://spareto.com/products/…" /></label>
+        <label className="field"><span>OE numbers</span><textarea value={manualNumbers} onChange={(event) => setManualNumbers(event.target.value)} placeholder="Paste the OE Numbers section or numbers separated by commas or new lines" rows={5} /></label>
+        <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I checked that the Spareto page matches this SKU and brand.</label>
+        {manualError && <p role="alert" className="form-error">{manualError}</p>}
+        <button type="button" className="button button-primary" disabled={!sourceUrl.trim() || !manualNumbers.trim() || !confirmed || reviewing} onClick={reviewManual}>{reviewing ? 'Reviewing…' : 'Review numbers'}</button>
+      </div>}
+      {result && <>
+        {result.url && <p>Source · <a href={result.url} target="_blank" rel="noreferrer">{result.title || 'Spareto product page'}</a></p>}
+        {!result.numbers?.length ? <p>{result.message || 'No OE numbers were found for this product.'}</p> : <>
+          <p>Select the OE numbers to add. Existing numbers will be kept.</p>
+          <div className="oe-update-numbers">{result.numbers.map(({ number, exists }) => <label key={number}>
+            <input type="checkbox" checked={exists || selected.includes(number)} disabled={exists || saving} onChange={() => toggle(number)} />
+            <span>{number}</span>{exists && <small>Already saved</small>}
+          </label>)}</div>
+        </>}
+      </>}
+    </div>
+    <footer className="modal-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button>
+      <button className="button button-primary" disabled={loading || saving || !selected.length || !result?.token} onClick={() => onApprove(result.token, selected)}>
+        <Check size={16} /> {saving ? 'Saving…' : 'Approve and save'}
+      </button>
+    </footer>
+  </Modal>;
+}
+
 function ProductForm({ product, racks, user, onClose, onSave }) {
   const [form, setForm] = useState(() => product ? { unit: 'PCS', carType: '', ...structuredClone(product), locations: structuredClone(product.locations).filter((location) => location.rack !== 'BACKORDER') } : { name: '', sku: '', brand: '', category: 'General', carType: '', unit: 'PCS', oe: [], price: '', priceIncludesGst: false, cost: '', reorderPoint: 0, barcode: '', vehicleFitment: [], locations: [{ warehouse: user?.role === 'Store Manager' ? user.warehouse : 'KG', rack: 'G-1A', qty: 0 }] });
   const [oeText, setOeText] = useState((product?.oe || []).join(', '));
@@ -149,7 +225,7 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
   </Modal>;
 }
 
-function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, allowZeroStockSales, onEdit, onDelete, onPrintLabel }) {
+function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, canEdit, allowZeroStockSales, onEdit, onDelete, onPrintLabel, onUpdateOe }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -161,7 +237,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
   }, [contextMenu]);
   const openContextMenu = (event, part) => {
     event.preventDefault();
-    const width = 260; const height = 162; const gap = 10;
+    const width = 260; const height = 220; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product: part, x, y });
@@ -193,7 +269,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
       </div>;
     })}</> : <div className="empty-state"><Link2 size={22} /><strong>No alternatives yet</strong><span>Add the same OE number to another product to link them.</span></div>}</div>
     <footer className="modal-actions"><span className="helper-text">Prices and availability update with inventory.</span><button className="button button-primary" onClick={onClose}>Done</button></footer>
-  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
+  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button>{canEdit && <button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onUpdateOe(part); }}><Link2 size={15} /> Update OE number</button>}<button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
 }
 function PasskeyManagerModal({ onClose }) {
   const [passkeys, setPasskeys] = useState([]);
@@ -293,6 +369,9 @@ function App() {
   const [modalProduct, setModalProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [altProduct, setAltProduct] = useState(null);
+  const [oeUpdate, setOeUpdate] = useState(null);
+  const oeRequestRef = useRef(0);
+  const oeAbortRef = useRef(null);
   const [toast, setToast] = useState('');
   const [rackWarehouse, setRackWarehouse] = useState('KG');
   const [newRack, setNewRack] = useState('');
@@ -517,6 +596,45 @@ function App() {
   };
   const handleRegister = async (payload) => api('/auth/register', { method: 'POST', body: JSON.stringify(payload) });
   const handleLogout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setOrders([]); setPage('Overview'); setSessionNotice(''); } };
+  const openOeUpdate = async (product, visible = false) => {
+    oeAbortRef.current?.abort();
+    const controller = new AbortController();
+    oeAbortRef.current = controller;
+    const requestId = ++oeRequestRef.current;
+    setOeUpdate({ product, loading: true, visible, result: null, error: '' });
+    try {
+      const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup`, { method: 'POST', body: JSON.stringify({ visible }), signal: controller.signal });
+      if (requestId === oeRequestRef.current) {
+        if (result.mode === 'browser') setOeUpdate({ product, loading: false, browserAssisted: true, canEnterManually: true, error: '' });
+        else setOeUpdate({ product, loading: false, result, error: '' });
+      }
+    } catch (failure) {
+      if (requestId === oeRequestRef.current && !controller.signal.aborted) setOeUpdate({
+        product, loading: false, result: null, error: failure.message,
+        canOpenBrowser: failure.code === 'SPARETO_LOCAL_VERIFICATION',
+        canEnterManually: ['SPARETO_LOCAL_VERIFICATION', 'SPARETO_VERIFICATION_REQUIRED'].includes(failure.code),
+      });
+    }
+  };
+  const previewManualOe = async (payload) => {
+    const product = oeUpdate.product;
+    const requestId = oeRequestRef.current;
+    const result = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/manual-preview`, { method: 'POST', body: JSON.stringify(payload) });
+    if (requestId === oeRequestRef.current) setOeUpdate({ product, loading: false, result, error: '' });
+  };
+  const approveOeUpdate = async (token, numbers) => {
+    const product = oeUpdate.product;
+    setOeUpdate((old) => ({ ...old, saving: true, error: '' }));
+    try {
+      const { product: saved, added } = await api(`/products/${encodeURIComponent(product.id)}/oe-lookup/approve`, { method: 'POST', body: JSON.stringify({ token, numbers }) });
+      setProducts((old) => old.map((item) => item.id === saved.id ? saved : item));
+      setSearchResponse((old) => old ? { ...old, items: old.items.map((item) => item.id === saved.id ? saved : item) } : old);
+      setInventoryRevision((old) => old + 1);
+      setOeUpdate(null);
+      setToast(`${added} OE number${added === 1 ? '' : 's'} added to ${saved.sku}`);
+    } catch (failure) { setOeUpdate((old) => old ? { ...old, saving: false, error: failure.message } : old); }
+  };
+  const closeOeUpdate = () => { oeRequestRef.current += 1; oeAbortRef.current?.abort(); setOeUpdate(null); };
   const saveProduct = async (payload) => {
     try {
       const result = await api(payload.id ? `/products/${encodeURIComponent(payload.id)}` : '/products', { method: payload.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
@@ -773,7 +891,7 @@ function App() {
           {!searchPending && query.trim().length === 1 && <p className="search-feedback" role="status">Enter at least 2 characters to search the full catalog.</p>}
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
           {!searchPending && searchResponse && query.trim().length >= 2 && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · Redis cache' : ''}</p>}
-          <InventoryTable products={filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
+          <InventoryTable products={filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onUpdateOe={openOeUpdate} />
         </>}
         {page === 'Overview' && <Overview products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={orders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
@@ -796,7 +914,8 @@ function App() {
       </div>
     </main>
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
-    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />}
+    {oeUpdate && <OeUpdateModal lookup={oeUpdate} onClose={closeOeUpdate} onApprove={approveOeUpdate} onOpenBrowser={() => openOeUpdate(oeUpdate.product, true)} onManualPreview={previewManualOe} />}
+    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} canEdit={canEdit} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onUpdateOe={openOeUpdate} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
     {quickSellProduct && <QuickSaleModal key={quickSellProduct.id} product={quickSellProduct} packers={packers} loading={packerLoading} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} salesRequest={isSalesPerson} user={currentUser} onWarehouseChange={loadPackers} onClose={() => setQuickSellProduct(null)} onSave={createQuickSale} />}
@@ -811,7 +930,7 @@ function App() {
   </div>;
 }
 
-function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel }) {
+function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel, onUpdateOe }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -824,7 +943,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
   const openContextMenu = (event, product) => {
     if (!canEdit) return;
     event.preventDefault();
-    const width = 260; const height = 162; const gap = 10;
+    const width = 260; const height = 220; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product, x, y });
@@ -846,7 +965,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
       <td className="product-cell"><button className="product-name" onClick={(event) => { event.stopPropagation(); onAlternatives(product, allProducts); }} title="View OE alternatives">{displayName}</button></td>
       <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td><span className={'quantity ' + (qty < 0 ? 'qty-backorder' : qty === 0 ? 'qty-zero' : qty <= Number(product.reorderPoint || 5) ? 'qty-low' : 'qty-good')}>{qty} {product.unit || 'PCS'}</span>{qty < 0 && <span className="low-note">Backorder</span>}{qty > 0 && qty <= Number(product.reorderPoint || 5) && <span className="low-note">Low stock</span>}</td><td className="location-cell">{product.locations.filter((loc) => warehouseFilter === 'all' || loc.warehouse === warehouseFilter).map((loc) => <span key={loc.warehouse + '-' + loc.rack}>{loc.warehouse ? <><b>{loc.warehouse}</b>{loc.rack && <> · {loc.rack === 'BACKORDER' ? 'Backorder' : loc.rack}</>}</> : loc.rack}</span>)}</td><td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td>
     </tr>;
-  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onUpdateOe(product); }}><Link2 size={15} /> Update OE number</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
 }
 function Overview({ products, totalSkus, productSummary, activity, orders, report, totalUnits, lowStock, canEdit, canSell, allowZeroStockSales, onInventory, onImport, onAddProduct, onSell, onPacking, onActivity, onSalesHistory, onOpenProduct }) {
   const [warehouse, setWarehouse] = useState('all');

@@ -1,0 +1,38 @@
+.oe-update-content {
+  padding: 1.25rem 1.5rem;
+  overflow-y: auto;
+}
+.oe-update-product {
+  display: grid;
+  gap: .3rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: .75rem;
+}
+.oe-update-product span, .oe-update-numbers small {
+  font-size: .85rem;
+  opacity: .75;
+}
+.oe-update-numbers {
+  display: grid;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.oe-update-numbers label {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .6rem .2rem;
+  border-bottom: 1px solid #94a3b844;
+}
+.oe-update-numbers small { margin-left: auto; }
+.oe-update-manual {
+  display: grid;
+  gap: .8rem;
+  margin-top: 1rem;
+}
+.oe-update-manual > label:not(.field) {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+}

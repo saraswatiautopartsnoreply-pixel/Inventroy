@@ -1,3 +1,5 @@
+import { registerOeLookupRoutes } from './oe-lookup.js';
+
 export function registerProductManagementRoutes(context) {
   const {
     Order,
@@ -20,6 +22,8 @@ export function registerProductManagementRoutes(context) {
     reserveProductNumbers,
     validateProduct
   } = context;
+
+  registerOeLookupRoutes(context);
 
   app.get('/api/products/oe-mappings', requireAuth, requireInquiry, async (request, response, next) => {
     try {

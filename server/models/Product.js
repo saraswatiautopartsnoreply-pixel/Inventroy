@@ -19,6 +19,13 @@ const productSchema = new mongoose.Schema({
   unit: { type: String, trim: true, uppercase: true, maxlength: 20, default: 'PCS' },
   vehicleFitment: { type: [{ make: String, model: String, yearFrom: Number, yearTo: Number, engine: String }], default: [] },
   oe: { type: [String], default: [], index: true },
+  oeSources: { type: [new mongoose.Schema({
+    numbers: { type: [String], default: [] },
+    url: { type: String, required: true },
+    method: { type: String, enum: ['catalogue', 'manual'], default: 'catalogue' },
+    approvedBy: { type: String, required: true },
+    approvedAt: { type: Date, required: true },
+  }, { _id: false })], default: [] },
   price: { type: Number, min: 0, default: 0 },
   priceIncludesGst: { type: Boolean, default: false },
   cost: { type: Number, min: 0, default: 0 },
