@@ -9,12 +9,13 @@ import {
 } from 'lucide-react';
 import { defaultRacks, stockTotal, warehouses } from './data';
 import { parseProductCsv } from './csv';
+import { LocalFitmentContent } from './LocalFitment';
 import JsBarcode from 'jsbarcode';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 const NAV = [
   { id: 'Overview', icon: LayoutDashboard }, { id: 'Inventory', icon: Box, section: 'Stock' },
-  { id: 'OE mapping', icon: Link2, section: 'Stock' }, { id: 'VIN Decoder', icon: ScanLine, section: 'Stock' }, { id: 'Locations', icon: Warehouse, section: 'Stock' },
+  { id: 'OE mapping', icon: Link2, section: 'Stock' }, { id: 'Local Fitment', icon: CarFront, section: 'Stock' }, { id: 'VIN Decoder', icon: ScanLine, section: 'Stock' }, { id: 'Locations', icon: Warehouse, section: 'Stock' },
   { id: 'Import / export', icon: FileSpreadsheet, section: 'Stock' }, { id: 'Sticker labels', icon: Printer, section: 'Stock' },
   { id: 'Orders', icon: ClipboardList, section: 'Sales' }, { id: 'Packing', icon: PackageCheck, section: 'Sales' },
   { id: 'Sales history', icon: ShoppingCart, section: 'Sales' }, { id: 'Payment Links', icon: Link2, section: 'Sales' }, { id: 'WooCommerce', icon: PlugZap, section: 'Sales' }, { id: 'Website Products', icon: Box, section: 'Sales', parent: 'WooCommerce' }, { id: 'Website Orders', icon: ClipboardList, section: 'Sales', parent: 'WooCommerce' }, { id: 'Car Check', icon: CarFront, section: 'Sales', parent: 'WooCommerce' },
@@ -53,6 +54,7 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const failure = new Error(result?.error || `Request failed (${response.status})`);
     failure.code = result?.code;
+    failure.status = response.status;
     if (response.status === 401) window.dispatchEvent(new CustomEvent('stockroom:auth-expired', { detail: { code: result?.code, message: result?.error } }));
     throw failure;
   }
@@ -147,7 +149,7 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
   </Modal>;
 }
 
-function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, allowZeroStockSales, onEdit, onDelete, onPrintLabel }) {
+function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, allowZeroStockSales, onEdit, onDelete, onPrintLabel, onLocalFitment, canViewFitment }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -159,7 +161,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
   }, [contextMenu]);
   const openContextMenu = (event, part) => {
     event.preventDefault();
-    const width = 260; const height = 162; const gap = 10;
+    const width = 260; const height = 200; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product: part, x, y });
@@ -176,7 +178,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
   };
   const alternatives = [...new Map([product, ...products.filter((item) => item.id !== product.id)].map((item) => [item.id, item])).values()];
   return <><Modal title="OE number alternatives" onClose={onClose} wide>
-    <div className="oe-modal-intro"><div className="oe-symbol"><Link2 size={19} /></div><div><strong>{productDisplayName(product)}</strong><p>Matching OE number{product.oe.length === 1 ? '' : 's'}: {product.oe.join(' · ') || 'None added'}</p>{canSell && <button className="button button-primary button-small" onClick={() => onAddToCart(product)}><ShoppingCart size={14} /> Add to cart</button>}</div></div>
+    <div className="oe-modal-intro"><div className="oe-symbol"><Link2 size={19} /></div><div><strong>{productDisplayName(product)}</strong><p>Matching OE number{product.oe.length === 1 ? '' : 's'}: {product.oe.join(' · ') || 'None added'}</p>{canSell && <button className="button button-primary button-small" onClick={() => onAddToCart(product)}><ShoppingCart size={14} /> Add to cart</button>}{canViewFitment && <button className="button button-quiet button-small" onClick={() => { onClose(); onLocalFitment(product); }}><CarFront size={14} /> Local Fitment</button>}</div></div>
     <div className="alternatives-list">{loading ? <div className="alternative-loading" role="status"><Activity size={18} /><span>Loading all parts with matching OE numbers…</span></div> : error ? <div className="form-error" role="alert">{error}</div> : alternatives.length ? <>
       <div className="alternative-heading" aria-hidden="true"><span>Part</span><span>Category</span><span>Available</span><span>Price</span><span>Action</span></div>
       {alternatives.map((alt) => {
@@ -191,7 +193,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
       </div>;
     })}</> : <div className="empty-state"><Link2 size={22} /><strong>No alternatives yet</strong><span>Add the same OE number to another product to link them.</span></div>}</div>
     <footer className="modal-actions"><span className="helper-text">Prices and availability update with inventory.</span><button className="button button-primary" onClick={onClose}>Done</button></footer>
-  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
+  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onLocalFitment(part); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
 }
 function PasskeyManagerModal({ onClose }) {
   const [passkeys, setPasskeys] = useState([]);
@@ -309,6 +311,7 @@ function App() {
   const [modalProduct, setModalProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [altProduct, setAltProduct] = useState(null);
+  const [localFitmentProduct, setLocalFitmentProduct] = useState(null);
   const [toast, setToast] = useState('');
   const [rackWarehouse, setRackWarehouse] = useState('KG');
   const [newRack, setNewRack] = useState('');
@@ -515,7 +518,7 @@ function App() {
       } finally {
         if (!controller.signal.aborted) setSearchPending(false);
       }
-    }, 120);
+    }, 320);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, searchScope, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, currentUser, productPage, inventoryRevision]);
   useEffect(() => {
@@ -773,7 +776,7 @@ function App() {
   return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
-      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id }) => currentUser.role === 'Packer' ? ['Orders', 'Packing'].includes(id) : (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin')).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}<button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button></Fragment>)}</nav>
+      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id }) => currentUser.role === 'Packer' ? ['Orders', 'Packing'].includes(id) : (id !== 'Local Fitment' || canInquire(currentUser)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin')).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}<button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button></Fragment>)}</nav>
       <div className="sidebar-bottom"><div className="warehouse-status"><span className="live-dot" /><div><strong>Inventory service</strong><small>Connected</small></div><span className="sync-pulse" /></div><button className="user-menu" onClick={handleLogout}><span className="avatar">{currentUser.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span><span className="user-info"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span><LogOut size={16} /></button></div>
     </aside>
     {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
@@ -789,12 +792,13 @@ function App() {
           {searchPending && <p className="search-feedback" role="status">Loading products…</p>}
           {!searchPending && query.trim().length === 1 && <p className="search-feedback" role="status">Enter at least 2 characters to search the full catalog.</p>}
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
-          {!searchPending && searchResponse && query.trim().length >= 2 && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · Redis cache' : ''}</p>}
+          {!searchPending && searchResponse && query.trim().length >= 2 && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · cached' : ''}</p>}
           {productsError && query.trim().length < 2 && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
-          <InventoryTable products={productsLoading && query.trim().length < 2 ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (query.trim().length < 2 && productsLoading)} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
+          <InventoryTable products={productsLoading && query.trim().length < 2 ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (query.trim().length < 2 && productsLoading)} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
         </>}
         {page === 'Overview' && <Overview products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={orders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
+        {page === 'Local Fitment' && canInquire(currentUser) && <><section className="page-heading"><div><h1>Local Fitment</h1><p>Search your imported vehicle applications by product SKU.</p></div></section><LocalFitmentContent api={api} canImport={currentUser.role === 'Admin'} canEdit={currentUser.role === 'Admin'} /></>}
         {page === 'VIN Decoder' && canInquire(currentUser) && <VinDecoderPage categories={productCategories} />}
         {page === 'Locations' && <Locations products={products} racks={racks} rackWarehouse={rackWarehouse} setRackWarehouse={setRackWarehouse} newRack={newRack} setNewRack={setNewRack} canAddRack={canEdit} onAddRack={addRack} />}
         {page === 'Sticker labels' && <><section className="page-heading"><div><h1>Sticker labels</h1><p>Create custom product labels and print them on your thermal printer.</p></div></section><iframe className="sticker-generator-frame" title="Sticker label generator" src="/sticker-gen-v2.html" /></>}
@@ -814,7 +818,8 @@ function App() {
       </div>
     </main>
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
-    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />}
+    {localFitmentProduct && <Modal title="Local Fitment" onClose={() => setLocalFitmentProduct(null)} wide><LocalFitmentContent api={api} initialSku={localFitmentProduct.sku || ''} canEdit={currentUser?.role === 'Admin'} /></Modal>}
+    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
     {quickSellProduct && <QuickSaleModal key={quickSellProduct.id} product={quickSellProduct} packers={packers} loading={packerLoading} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} salesRequest={isSalesPerson} user={currentUser} onWarehouseChange={loadPackers} onClose={() => setQuickSellProduct(null)} onSave={createQuickSale} />}
@@ -829,7 +834,7 @@ function App() {
   </div>;
 }
 
-function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel }) {
+function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canViewFitment, onLocalFitment, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
   const fitmentRequestRef = useRef(0);
@@ -840,9 +845,9 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
     return () => { window.removeEventListener('click', close); window.removeEventListener('keydown', close); };
   }, [contextMenu]);
   const openContextMenu = (event, product) => {
-    if (!canEdit) return;
+    if (!canEdit && !canViewFitment) return;
     event.preventDefault();
-    const width = 260; const height = 162; const gap = 10;
+    const width = 260; const height = 200; const gap = 10;
     const x = event.clientX + width + gap <= window.innerWidth ? event.clientX + gap : Math.max(8, event.clientX - width - gap);
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product, x, y });
@@ -864,7 +869,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canSe
       <td className="product-cell"><button className="product-name" onClick={(event) => { event.stopPropagation(); onAlternatives(product, allProducts); }} title="View OE alternatives">{displayName}</button></td>
       <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td><span className={'quantity ' + (qty < 0 ? 'qty-backorder' : qty === 0 ? 'qty-zero' : qty <= Number(product.reorderPoint || 5) ? 'qty-low' : 'qty-good')}>{qty} {product.unit || 'PCS'}</span>{qty < 0 && <span className="low-note">Backorder</span>}{qty > 0 && qty <= Number(product.reorderPoint || 5) && <span className="low-note">Low stock</span>}</td><td className="location-cell">{product.locations.filter((loc) => warehouseFilter === 'all' || loc.warehouse === warehouseFilter).map((loc) => <span key={loc.warehouse + '-' + loc.rack}>{loc.warehouse ? <><b>{loc.warehouse}</b>{loc.rack && <> · {loc.rack === 'BACKORDER' ? 'Backorder' : loc.rack}</>}</> : loc.rack}</span>)}</td><td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td>
     </tr>;
-  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onLocalFitment(product); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button>{canEdit && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>}{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
 }
 function Overview({ products, totalSkus, productSummary, activity, orders, report, totalUnits, lowStock, canEdit, canSell, allowZeroStockSales, onInventory, onImport, onAddProduct, onSell, onPacking, onActivity, onSalesHistory, onOpenProduct }) {
   const [warehouse, setWarehouse] = useState('all');

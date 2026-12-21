@@ -1,3 +1,22 @@
+import { createSkuBatcher } from '../services/sku-batch.js';
+import { LocalFitment } from '../models/LocalFitment.js';
+import { isProductCategoryQuery, searchFitmentProducts } from '../services/fitment-search.js';
+
+import { createSearchLimiter } from '../services/search-cache.js';
+
+// Only cache misses take a slot. Bound complete searches, including the fallback.
+const runInventorySearch = createSearchLimiter(3, 50);
+
+async function readSearchPage(Product, criteria, page, pageSize) {
+  const offset = (page - 1) * pageSize;
+  const rows = await Product.find(criteria).select('-__v').sort({ sku: 1, _id: 1 })
+    .skip(offset).limit(pageSize + 1).lean();
+  if (rows.length <= pageSize && (rows.length || page === 1)) {
+    return [rows, offset + rows.length];
+  }
+  return [rows.slice(0, pageSize), await Product.countDocuments(criteria)];
+}
+
 export function registerInventoryRoutes(context) {
   const {
     Product,
@@ -21,6 +40,8 @@ export function registerInventoryRoutes(context) {
     requireManager,
     requireInquiry
   } = context;
+
+  const batchSku = createSkuBatcher(Product, runInventorySearch);
 
   app.get('/api/products', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
@@ -139,39 +160,52 @@ export function registerInventoryRoutes(context) {
       if (!['ALL', 'DIESEL', 'PETROL', 'EV'].includes(carType)) return response.status(400).json({ error: 'Unknown car type filter.' });
       if (query.length < 2) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1)); const pageSize = 25;
-      const normalizedQuery = normalizeSearchValue(query);
+      const cacheQuery = query.toUpperCase().replace(/\s+/g, ' ');
       const queryTerms = productSearchQueryTerms(query);
       if (!queryTerms.length) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
       const version = await getProductCacheVersion();
-      const cacheDigest = createHash('sha256').update(`${context.dataSource}|${warehouse}|${category}|${carType}|${stock}|${normalizedQuery || query.toLocaleLowerCase()}|${page}`).digest('hex');
-      const cacheKey = `stockroom:search:v4:${version}:${cacheDigest}`;
+      const cacheDigest = createHash('sha256').update(`${context.dataSource}|${warehouse}|${category}|${carType}|${stock}|${cacheQuery}|${page}`).digest('hex');
+      const cacheKey = `stockroom:search:v6:${version}:${cacheDigest}`;
       const result = await cachedJson(cacheKey, cacheTtlSeconds, async () => {
-        let items; let total;
-        if (context.dataSource === 'mongodb') {
-          const fields = ['sku', 'barcode', 'brand', 'name', 'oe', 'category', 'vehicleFitment.make', 'vehicleFitment.model'];
-          const criteria = addInventoryFilters({ active: { $ne: false }, searchTerms: { $all: queryTerms.map((term) => new RegExp(`^${escapeRegex(term)}`)) } }, { warehouse, category, carType, stock });
-          let [found, count] = await Promise.all([Product.find(criteria).select('-__v').sort({ sku: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(), Product.countDocuments(criteria)]);
-          if (!count) {
-            const fallbackTerms = query.split(/\s+/).map((term) => flexibleSearchRegex(term)).filter(Boolean);
-            const fallbackCriteria = addInventoryFilters({ active: { $ne: false }, $and: fallbackTerms.map((pattern) => ({ $or: fields.map((field) => ({ [field]: pattern })) })) }, { warehouse, category, carType, stock });
-            [found, count] = await Promise.all([Product.find(fallbackCriteria).select('-__v').sort({ sku: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(), Product.countDocuments(fallbackCriteria)]);
-          }
-          items = found.map(normalizeProduct); total = count;
-        } else {
-          const normalized = normalizeSearchValue(query);
-          const matched = context.demoProductStore.filter((product) => {
-            const fields = [product.name, product.sku, product.brand, product.barcode, product.category, ...(product.oe || []), ...(product.vehicleFitment || []).flatMap((fitment) => [fitment.make, fitment.model, fitment.engine])];
-            const fieldMatch = normalized
-              ? fields.some((value) => normalizeSearchValue(value).includes(normalized))
-              : fields.some((value) => String(value || '').toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-            return fieldMatch && demoMatchesInventoryFilters(product, { warehouse, category, carType, stock });
-          });
-          total = matched.length; items = matched.slice((page - 1) * pageSize, page * pageSize);
+        if (context.dataSource === 'mongodb' && warehouse === 'ALL' && category === 'ALL' && carType === 'ALL' && stock === 'ALL'
+          && /^[a-z0-9./-]+$/i.test(query) && /\d/.test(query) && queryTerms[0].length >= 6) {
+          const rows = await batchSku(queryTerms[0]);
+          if (rows) return { items: rows.slice((page - 1) * pageSize, page * pageSize).map(normalizeProduct),
+            total: rows.length, page, pageSize, query, warehouse: 'all', source: context.dataSource };
         }
-        return { items, total, page, pageSize, query, warehouse: warehouse.toLowerCase(), source: context.dataSource };
+        return runInventorySearch(async () => {
+          let items; let total;
+          if (context.dataSource === 'mongodb') {
+            const fields = ['sku', 'barcode', 'brand', 'name', 'oe', 'category', 'vehicleFitment.make', 'vehicleFitment.model'];
+            const fitmentMatches = await isProductCategoryQuery(Product, query)
+              ? { ids: [], brands: [] } : await searchFitmentProducts(LocalFitment, Product, query, version);
+            const fitmentIds = fitmentMatches.ids;
+            const brandFilter = fitmentMatches.brands.length ? { brand: { $in: fitmentMatches.brands } } : {};
+            const productTerms = { searchTerms: { $all: queryTerms.map((term) => new RegExp(`^${escapeRegex(term)}`)) } };
+            const criteria = addInventoryFilters({ active: { $ne: false }, ...brandFilter, ...(fitmentIds.length ? { $or: [productTerms, { _id: { $in: fitmentIds } }] } : productTerms) }, { warehouse, category, carType, stock });
+            let [found, count] = await readSearchPage(Product, criteria, page, pageSize);
+            if (!count) {
+              const fallbackTerms = query.split(/\s+/).map((term) => flexibleSearchRegex(term)).filter(Boolean);
+              const fallbackCriteria = addInventoryFilters({ active: { $ne: false }, ...brandFilter, $and: fallbackTerms.map((pattern) => ({ $or: fields.map((field) => ({ [field]: pattern })) })) }, { warehouse, category, carType, stock });
+              [found, count] = await readSearchPage(Product, fallbackCriteria, page, pageSize);
+            }
+            items = found.map(normalizeProduct); total = count;
+          } else {
+            const normalized = normalizeSearchValue(query);
+            const matched = context.demoProductStore.filter((product) => {
+              const fields = [product.name, product.sku, product.brand, product.barcode, product.category, ...(product.oe || []), ...(product.vehicleFitment || []).flatMap((fitment) => [fitment.make, fitment.model, fitment.engine])];
+              const fieldMatch = normalized
+                ? fields.some((value) => normalizeSearchValue(value).includes(normalized))
+                : fields.some((value) => String(value || '').toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+              return fieldMatch && demoMatchesInventoryFilters(product, { warehouse, category, carType, stock });
+            });
+            total = matched.length; items = matched.slice((page - 1) * pageSize, page * pageSize);
+          }
+          return { items, total, page, pageSize, query, warehouse: warehouse.toLowerCase(), source: context.dataSource };
+        });
       });
       await recordPartSearchEvent(request.user, query, warehouse, result.value.total);
-      return response.json({ ...result.value, cached: result.cached });
+      return response.json({ ...result.value, query, cached: result.cached });
     } catch (error) { return next(error); }
   });
   

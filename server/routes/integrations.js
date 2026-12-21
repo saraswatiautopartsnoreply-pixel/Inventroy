@@ -113,7 +113,7 @@ export function registerIntegrationRoutes(context) {
         }
         if (remote.length < 100) break; page += 1;
       }
-      await invalidateSearchCache(); return response.json({ imported, message: `Imported or updated ${imported} WooCommerce products.` });
+      await invalidateSearchCache({ productMetadataChanged: true }); return response.json({ imported, message: `Imported or updated ${imported} WooCommerce products.` });
     } catch (error) { return next(error); }
   });
   

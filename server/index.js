@@ -3,6 +3,9 @@ import { registerSystemRoutes } from './routes/system.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerInventoryRoutes } from './routes/inventory.js';
 import { registerFitmentRoutes } from './routes/fitment.js';
+import { registerLocalFitmentRoutes } from './routes/local-fitment.js';
+import { invalidateFitmentSearchCache } from './services/fitment-search.js';
+import { BoundedCache } from './services/search-cache.js';
 import { registerProductManagementRoutes } from './routes/product-management.js';
 import { registerSalesRoutes } from './routes/sales.js';
 import { registerPackingRoutes } from './routes/packing.js';
@@ -71,6 +74,7 @@ let demoActivityEvents = [];
 let demoUserSessions = [];
 let demoSystemSettings = { allowZeroStockSales: true };
 const cacheFlights = new Map();
+const localSearchCache = new BoundedCache({ maxEntries: 128, maxBytes: 4 * 1024 * 1024 });
 const fitmentResearchCache = new Map();
 const vinPartResearchCache = new Map();
 const preferredPartSearchDomains = ['boodmo.com', 'spareto.com', 'autodoc.com', 'autodoc.co.uk', 'autodoc.de', 'mann-filter.com', 'teknorot.com'];
@@ -601,7 +605,9 @@ async function findProductBySku(sku, session) {
   return demoProductStore.find((product) => product.sku === normalized);
 }
 
-async function invalidateSearchCache() {
+async function invalidateSearchCache(options = {}) {
+  localSearchCache.clear();
+  invalidateFitmentSearchCache(options);
   if (!redisClient?.isReady) return;
   try { await redisClient.incr(productCacheVersionKey); }
   catch (error) { console.warn('Product cache invalidation failed:', error.message); }
@@ -694,17 +700,28 @@ async function getProductCacheVersion() {
 }
 
 async function cachedJson(key, ttlSeconds, load) {
+  const isSearch = key.startsWith('stockroom:search:');
+  const generation = localSearchCache.generation;
+  const flightKey = isSearch ? generation + ':' + key : key;
+  const local = isSearch ? localSearchCache.get(key) : undefined;
+  if (local !== undefined) return { value: local, cached: true };
   const cached = await readJsonCache(key);
-  if (cached !== null) return { value: cached, cached: true };
-  if (cacheFlights.has(key)) return { value: await cacheFlights.get(key), cached: true };
+  if (cached !== null) {
+    if (isSearch && generation === localSearchCache.generation) localSearchCache.set(key, cached, Math.min(ttlSeconds, 15) * 1000);
+    return { value: cached, cached: true };
+  }
+  if (cacheFlights.has(flightKey)) return { value: await cacheFlights.get(flightKey), cached: true };
   const request = (async () => {
     const value = await load();
-    await writeJsonCache(key, value, ttlSeconds);
+    if (!isSearch || generation === localSearchCache.generation) {
+      await writeJsonCache(key, value, ttlSeconds);
+      if (isSearch && generation === localSearchCache.generation) localSearchCache.set(key, value, Math.min(ttlSeconds, 15) * 1000);
+    }
     return value;
   })();
-  cacheFlights.set(key, request);
+  cacheFlights.set(flightKey, request);
   try { return { value: await request, cached: false }; }
-  finally { if (cacheFlights.get(key) === request) cacheFlights.delete(key); }
+  finally { if (cacheFlights.get(flightKey) === request) cacheFlights.delete(flightKey); }
 }
 
 function validateProduct(input) {
@@ -1258,6 +1275,7 @@ registerSystemRoutes(routeContext);
 registerAuthRoutes(routeContext);
 registerInventoryRoutes(routeContext);
 registerFitmentRoutes(routeContext);
+registerLocalFitmentRoutes(routeContext);
 registerProductManagementRoutes(routeContext);
 registerSalesRoutes(routeContext);
 registerPackingRoutes(routeContext);

@@ -62,7 +62,7 @@ export function registerProductManagementRoutes(context) {
       const product = validateProduct(request.body);
       if (!canManageWarehouse(request.user, request.user.warehouse) || (!request.user.role.includes('Admin') && product.locations.some((location) => location.warehouse !== request.user.warehouse))) return response.status(403).json({ error: 'Store managers can add stock only to their assigned warehouse.' });
       const saved = context.dataSource === 'mongodb' ? await Product.create({ ...product, productNumber: (await reserveProductNumbers())[0] }) : (() => { if (context.demoProductStore.some((item) => item.sku === product.sku)) throw Object.assign(new Error('SKU already exists.'), { status: 409 }); const created = { ...product, id: `p-${Date.now()}`, productNumber: nextDemoProductNumber() }; context.demoProductStore.unshift(created); return created; })();
-      await invalidateSearchCache(); return response.status(201).json({ product: normalizeProduct(saved) });
+      await invalidateSearchCache({ productMetadataChanged: true }); return response.status(201).json({ product: normalizeProduct(saved) });
     } catch (error) { return next(error); }
   });
   
@@ -79,7 +79,7 @@ export function registerProductManagementRoutes(context) {
       if (context.dataSource === 'mongodb') { const existing = await Product.findById(request.params.id); if (existing) { assertWarehouseScope(existing); saved = await Product.findByIdAndUpdate(existing.id, preserveReservedStock(existing, updated), { new: true, runValidators: true }); } }
       else { const index = context.demoProductStore.findIndex((item) => item.id === request.params.id); if (index < 0) return response.status(404).json({ error: 'Product not found.' }); assertWarehouseScope(context.demoProductStore[index]); saved = { ...context.demoProductStore[index], ...preserveReservedStock(context.demoProductStore[index], updated) }; context.demoProductStore[index] = saved; }
       if (!saved) return response.status(404).json({ error: 'Product not found.' });
-      await invalidateSearchCache(); return response.json({ product: normalizeProduct(saved) });
+      await invalidateSearchCache({ productMetadataChanged: true }); return response.json({ product: normalizeProduct(saved) });
     } catch (error) { return next(error); }
   });
   
@@ -102,7 +102,7 @@ export function registerProductManagementRoutes(context) {
         if (context.demoOrders.some((order) => ['pending_approval', 'ready_to_pack', 'accepted', 'packing'].includes(order.status) && order.items.some((item) => item.sku === context.demoProductStore[index].sku))) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
         [deleted] = context.demoProductStore.splice(index, 1);
       }
-      await invalidateSearchCache();
+      await invalidateSearchCache({ productMetadataChanged: true });
       return response.json({ deleted: true, sku: deleted.sku });
     } catch (error) { return next(error); }
   });
@@ -224,7 +224,7 @@ export function registerProductManagementRoutes(context) {
           errors.push({ row: 0, sku: '', error: 'Some products changed while the file was importing. Re-export this warehouse and retry the remaining rows.' });
         }
       }
-      await invalidateSearchCache(); return response.json({ warehouse, inserted, updated, skipped, failed: errors.length, errors: errors.slice(0, 100) });
+      await invalidateSearchCache({ productMetadataChanged: true }); return response.json({ warehouse, inserted, updated, skipped, failed: errors.length, errors: errors.slice(0, 100) });
     } catch (error) { return next(error); }
   });
   
