@@ -9,7 +9,7 @@ const runInventorySearch = createSearchLimiter(3, 50);
 
 async function readSearchPage(Product, criteria, page, pageSize) {
   const offset = (page - 1) * pageSize;
-  const rows = await Product.find(criteria).select('-__v').sort({ sku: 1, _id: 1 })
+  const rows = await Product.find(criteria).select('-__v -searchTerms').sort({ sku: 1, _id: 1 })
     .skip(offset).limit(pageSize + 1).lean();
   if (rows.length <= pageSize && (rows.length || page === 1)) {
     return [rows, offset + rows.length];
