@@ -20,7 +20,7 @@ export function registerSystemRoutes(context) {
 
   app.get('/api/health', (_request, response) => {
     const ready = context.dataSource === 'mongodb' && mongoose.connection.readyState === 1;
-    response.status(ready || !production ? 200 : 503).json({ ok: ready || !production, source: context.dataSource, cache: context.redisClient?.isReady ? 'ready' : 'disabled', mediaStorage: backblazeConfigured() ? 'backblaze' : 'mongodb' });
+    response.status(ready || !production ? 200 : 503).json({ release: process.env.RENDER_GIT_COMMIT?.slice(0, 12), ok: ready || !production, source: context.dataSource, cache: context.redisClient?.isReady ? 'ready' : 'disabled', mediaStorage: backblazeConfigured() ? 'backblaze' : 'mongodb' });
   });
   
   app.get('/api/settings', requireAuth, requireInquiry, async (_request, response, next) => {

@@ -109,7 +109,8 @@ async function loadFitmentProducts(Fitment, Product, terms) {
   // Every match must contain every query term. Start with a specific-looking
   // term and verify all terms below, avoiding count queries on each search.
   const specificity = (term) => /[A-Z]/.test(term) && /[0-9]/.test(term) ? 3 : /[0-9]/.test(term) ? 2 : 1;
-  const ranked = [...terms].sort((a, b) => specificity(b) - specificity(a) || b.length - a.length);
+  const eligibleAnchors = terms.some(term => term.length >= 2) ? terms.filter(term => term.length >= 2) : terms;
+  const ranked = [...eligibleAnchors].sort((a, b) => specificity(b) - specificity(a) || b.length - a.length);
   let anchor = ranked[0];
   const useBrandOnly = brandSet.size > 0 && specificity(anchor) === 1;
   if (!useBrandOnly && specificity(anchor) === 1 && ranked.length > 1) {
@@ -123,6 +124,17 @@ async function loadFitmentProducts(Fitment, Product, terms) {
       return { term, score: fitments + products };
     }));
     anchor = probes.sort((a, b) => a.score - b.score)[0].term;
+  }
+  // When a word occurs only in the product index, every result must be
+  // linked to a product containing that word. Intersect those products with
+  // the make/model candidates before loading vehicle application rows.
+  let requiredProductTerm;
+  if (!unindexed && terms.some(term => /^\d$/.test(term)) && ranked.length >= 2) {
+    const word = ranked.find(term => /^[A-Z]+$/.test(term)) || ranked[0];
+    if (!await Fitment.collection.findOne({ t: new RegExp('^' + word) }, { projection: { _id: 1 } })) {
+      requiredProductTerm = word;
+      anchor = ranked.find(term => term !== word && !['AIR', 'OIL', 'FUEL', 'CABIN', 'FILTER'].includes(term)) || ranked.find(term => term !== word);
+    }
   }
   const pattern = new RegExp('^' + anchor);
   const results = new Map();
@@ -142,12 +154,7 @@ async function loadFitmentProducts(Fitment, Product, terms) {
     }
     return bySku;
   };
-  const scanProducts = async () => {
-    // A recognized brand is always indexed in product searchTerms. Restricting
-    // to that brand avoids scanning unrelated vehicle applications.
-    const productPattern = useBrandOnly ? { $in: brands.map((brand) => new RegExp('^' + normalize(brand))) } : pattern;
-    const criteria = { active: { $ne: false }, searchTerms: productPattern, ...(brandSet.size ? { brand: { $in: brands } } : {}) };
-    const cursor = Product.collection.find(criteria, { projection: productProjection }).batchSize(500);
+  const checkProducts = async (cursor, requiredTerm) => {
     let batch = [];
     const flush = async () => {
       const bySku = groupProducts(batch);
@@ -156,10 +163,19 @@ async function loadFitmentProducts(Fitment, Product, terms) {
       batch = [];
     };
     for await (const product of cursor) {
+      if (requiredTerm && !matchesFitmentTerms([requiredTerm], productValues(product))) continue;
       batch.push(product);
       if (batch.length >= 500) await flush();
     }
     if (batch.length) await flush();
+  };
+  const scanProducts = async () => {
+    // A recognized brand is always indexed in product searchTerms. Restricting
+    // to that brand avoids scanning unrelated vehicle applications.
+    const productPattern = useBrandOnly ? { $in: brands.map((brand) => new RegExp('^' + normalize(brand))) } : pattern;
+    const criteria = { active: { $ne: false }, searchTerms: productPattern, ...(brandSet.size ? { brand: { $in: brands } } : {}) };
+    const cursor = Product.collection.find(criteria, { projection: productProjection }).batchSize(500);
+    await checkProducts(cursor);
   };
   const scanFitments = async () => {
     // Legacy rows remain searchable until their token backfill is complete.
@@ -183,6 +199,19 @@ async function loadFitmentProducts(Fitment, Product, terms) {
     }
     if (batch.length) await flush();
   };
+  if (requiredProductTerm) {
+    const skuGroups = await Fitment.collection.aggregate([
+      { $match: { t: pattern } }, { $group: { _id: '$sku' } }, { $limit: 2001 },
+    ]).toArray();
+    if (skuGroups.length <= 2000) {
+      const cursor = Product.collection.find({
+        active: { $ne: false },
+        $or: [{ searchTerms: pattern }, { sku: { $in: skuGroups.map(row => row._id) } }],
+      }, { projection: productProjection }).batchSize(500);
+      await checkProducts(cursor, requiredProductTerm);
+      return { ids: [...results.keys()], orphanSkus: [], brands };
+    }
+  }
   await Promise.all([scanProducts(), ...(useBrandOnly ? [] : [scanFitments()])]);
   return { ids: [...results.keys()], orphanSkus: [...orphans], brands };
 }
