@@ -21,6 +21,7 @@ const productSchema = new mongoose.Schema({
   oe: { type: [String], default: [], index: true },
   price: { type: Number, min: 0, default: 0 },
   priceIncludesGst: { type: Boolean, default: false },
+  gstRate: { type: Number, enum: [5, 18], default: 18 },
   cost: { type: Number, min: 0, default: 0 },
   reorderPoint: { type: Number, min: 0, default: 0 },
   barcode: { type: String, unique: true, sparse: true, trim: true, maxlength: 80 },

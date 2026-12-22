@@ -205,6 +205,7 @@ export function registerProductManagementRoutes(context) {
         if (fields.has('barcode')) productUpdates.barcode = product.barcode;
         if (fields.has('price')) productUpdates.price = product.price;
         if (fields.has('priceincludesgst')) productUpdates.priceIncludesGst = product.priceIncludesGst;
+        if (fields.has('gstrate')) productUpdates.gstRate = product.gstRate;
         if (fields.has('cost')) productUpdates.cost = product.cost;
         if (fields.has('reorderpoint')) productUpdates.reorderPoint = product.reorderPoint;
         if (['fitments', 'vehiclemake', 'vehiclemodel', 'yearfrom', 'yearto', 'engine'].some((field) => fields.has(field))) productUpdates.vehicleFitment = product.vehicleFitment;
@@ -237,7 +238,7 @@ export function registerProductManagementRoutes(context) {
       if (filterBy && !['category', 'brand', 'oe'].includes(filterBy)) return response.status(400).json({ error: 'Choose category, brand, or OE number as the export filter.' });
       if (filterBy && !filterValue) return response.status(400).json({ error: 'Enter an exact value for the selected export filter.' });
       if (!filterBy && filterValue) return response.status(400).json({ error: 'Choose a filter type for the export value.' });
-      const columns = ['id', 'sku', 'name', 'brand', 'category', 'carType', 'unit', 'oe', 'barcode', 'price', 'priceIncludesGst', 'cost', 'reorderPoint', 'warehouse', 'rack', 'qty', 'vehicleMake', 'vehicleModel', 'yearFrom', 'yearTo', 'engine', 'fitments'];
+      const columns = ['id', 'sku', 'name', 'brand', 'category', 'carType', 'unit', 'oe', 'barcode', 'price', 'priceIncludesGst', 'gstRate', 'cost', 'reorderPoint', 'warehouse', 'rack', 'qty', 'vehicleMake', 'vehicleModel', 'yearFrom', 'yearTo', 'engine', 'fitments'];
       const escapeCsv = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
       const filenameValue = filterValue.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
       const filename = `saraswati-${warehouse.toLowerCase()}-${filterBy ? `${filterBy}-${filenameValue}` : 'inventory'}.csv`;
@@ -258,21 +259,21 @@ export function registerProductManagementRoutes(context) {
         if (filterBy === 'category' || filterBy === 'brand') filter[filterBy] = { $regex: `^${escapeRegex(filterValue)}$`, $options: 'i' };
         if (filterBy === 'oe') filter.oe = { $regex: `^${escapeRegex(filterValue)}$`, $options: 'i' };
         const cursor = Product.find(filter)
-          .select('_id productNumber sku name brand category carType unit oe barcode price priceIncludesGst cost reorderPoint vehicleFitment locations')
+          .select('_id productNumber sku name brand category carType unit oe barcode price priceIncludesGst gstRate cost reorderPoint vehicleFitment locations')
           .sort({ sku: 1 }).lean().cursor({ batchSize: 250 });
         for await (const product of cursor) {
           if (!matchesFilter(product)) continue;
           for (const location of product.locations || []) {
             if (location.warehouse !== warehouse) continue;
             const fitment = product.vehicleFitment?.[0] || {};
-            await writeRow([String(product.productNumber || ''), product.sku, product.name || '', product.brand, product.category, product.carType || '', product.unit || 'PCS', (product.oe || []).join('|'), product.barcode, product.price, product.priceIncludesGst, product.cost, product.reorderPoint, warehouse, location.rack, location.qty, fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine, JSON.stringify(product.vehicleFitment || [])]);
+            await writeRow([String(product.productNumber || ''), product.sku, product.name || '', product.brand, product.category, product.carType || '', product.unit || 'PCS', (product.oe || []).join('|'), product.barcode, product.price, product.priceIncludesGst, product.gstRate || 18, product.cost, product.reorderPoint, warehouse, location.rack, location.qty, fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine, JSON.stringify(product.vehicleFitment || [])]);
           }
         }
       } else {
         for (const product of context.demoProductStore) for (const location of product.locations || []) {
           if (location.warehouse !== warehouse || !matchesFilter(product)) continue;
           const fitment = product.vehicleFitment?.[0] || {};
-          await writeRow([String(product.productNumber), product.sku, product.name || '', product.brand, product.category, product.carType || '', product.unit || 'PCS', (product.oe || []).join('|'), product.barcode, product.price, product.priceIncludesGst, product.cost, product.reorderPoint, warehouse, location.rack, location.qty, fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine, JSON.stringify(product.vehicleFitment || [])]);
+          await writeRow([String(product.productNumber), product.sku, product.name || '', product.brand, product.category, product.carType || '', product.unit || 'PCS', (product.oe || []).join('|'), product.barcode, product.price, product.priceIncludesGst, product.gstRate || 18, product.cost, product.reorderPoint, warehouse, location.rack, location.qty, fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine, JSON.stringify(product.vehicleFitment || [])]);
         }
       }
       return response.end();

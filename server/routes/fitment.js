@@ -350,7 +350,7 @@ export function registerFitmentRoutes(context) {
       let inventory = [];
       if (context.dataSource === 'mongodb') {
         const records = await Product.find({ active: { $ne: false }, category: { $in: categories } })
-          .select('_id productNumber name sku brand category unit price priceIncludesGst locations vehicleFitment')
+          .select('_id productNumber name sku brand category unit price priceIncludesGst gstRate locations vehicleFitment')
           .sort({ category: 1, brand: 1, sku: 1 }).limit(300).lean();
         inventory = records.map(normalizeProduct);
       } else {

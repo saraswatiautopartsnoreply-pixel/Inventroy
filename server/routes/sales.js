@@ -1,3 +1,4 @@
+import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '../../shared/gst.js';
 import { salesWindow } from '../services/sales-window.js';
 export function registerSalesRoutes(context) {
   const {
@@ -40,12 +41,16 @@ export function registerSalesRoutes(context) {
   } = context;
 
   const updateOrderTotalsForApprovedItems = (order, items) => {
+    items.forEach((item) => { if (item.gstRate == null) item.gstRate = order.taxRate ?? gstRate; });
     const originalSubtotal = Number(order.subtotal || 0);
     const approvedSubtotal = money(items.reduce((sum, item) => sum + Number(item.taxableAmount || 0), 0));
     const requestedDiscount = Number(order.discountAmount || 0);
     const discountAmount = money(Math.min(approvedSubtotal, originalSubtotal > 0 ? requestedDiscount * approvedSubtotal / originalSubtotal : 0));
     const taxable = Math.max(0, approvedSubtotal - discountAmount);
-    const taxAmount = money(taxable * Number(order.taxRate || 0) / 100);
+    const totals = calculateGstTotals(items, discountAmount, order.shippingAmount);
+    const taxAmount = totals.taxAmount;
+    order.taxRate = totals.taxRate;
+    items.forEach((item, index) => { item.gstAmount = totals.lineTaxAmounts[index]; });
     const shippingAmount = Number(order.shippingAmount || 0);
     order.subtotal = approvedSubtotal;
     order.discountAmount = discountAmount;
@@ -212,7 +217,7 @@ export function registerSalesRoutes(context) {
       if (!salesRequest && !canManageWarehouse(request.user, warehouse)) return response.status(403).json({ error: 'Store managers can sell only from their assigned warehouse.' });
       const customer = { name: String(request.body.customer?.name || '').trim(), email: String(request.body.customer?.email || '').trim(), phone: String(request.body.customer?.phone || '').trim(), address: String(request.body.customer?.address || '').trim(), gstin: String(request.body.customer?.gstin || '').trim() };
       const lines = Array.isArray(request.body.items) ? request.body.items : [];
-      const taxRate = gstRate;
+
       const shippingAmount = Math.max(0, Number(request.body.shippingAmount || 0));
       const paymentMethod = ['cash', 'card', 'upi', 'bank_transfer', 'credit', 'razorpay'].includes(request.body.paymentMethod) ? request.body.paymentMethod : 'cash';
       const requestedPacker = String(request.body.packerId || '').trim();
@@ -241,15 +246,16 @@ export function registerSalesRoutes(context) {
         const complimentarySale = Boolean(line.complimentarySale);
         if (unitPrice === 0 && !complimentarySale) return response.status(400).json({ error: `Mark ${product.sku} as a complimentary sale to sell it for ₹0.` });
         if (unitPrice > 0 && complimentarySale) return response.status(400).json({ error: `Complimentary sale is only valid when ${product.sku} is priced at ₹0.` });
+        if (line.gstRate != null && !isGstRate(line.gstRate)) return response.status(400).json({ error: "GST rate must be 5% or 18%." });
+        const gstRate = productGstRate(line.gstRate ?? product.gstRate);
         const gstIncluded = Boolean(line.gstIncluded ?? line.priceIncludesGst ?? product.priceIncludesGst);
         if (line.updateCatalogPrice) updateCatalogPriceSkus.add(product.sku);
-        const lineTotal = money(unitPrice * quantity);
-        const taxableAmount = money(gstIncluded ? lineTotal / (1 + gstRate / 100) : lineTotal);
+        const { lineTotal, taxableAmount } = lineGstAmounts(unitPrice * quantity, gstIncluded, gstRate);
         orderItems.push({ productId: context.dataSource === 'mongodb' ? product._id : product.id, sku: product.sku, name: productLabel(product), brand: product.brand, unit: product.unit || 'PCS', quantity, unitPrice, lineTotal, taxableAmount, gstIncluded, gstRate, gstAmount: money(gstIncluded ? lineTotal - taxableAmount : taxableAmount * gstRate / 100), complimentarySale, updateCatalogPrice: Boolean(line.updateCatalogPrice && !salesRequest), approvalStatus: salesRequest ? 'pending' : '', allocations: [] });
       }
-      const subtotal = money(orderItems.reduce((sum, item) => sum + item.taxableAmount, 0)); const discountAmount = money(Math.min(subtotal, Math.max(0, Number(request.body.discountAmount || 0))));
-      const taxAmount = money((subtotal - discountAmount) * taxRate / 100);
-      const total = money(subtotal - discountAmount + taxAmount + shippingAmount); const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
+      const { subtotal, discountAmount, taxRate, taxAmount, total, lineTaxAmounts } = calculateGstTotals(orderItems, request.body.discountAmount, shippingAmount);
+      orderItems.forEach((item, index) => { item.gstAmount = lineTaxAmounts[index]; });
+      const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
       if (context.dataSource === 'mongodb') {
@@ -265,7 +271,7 @@ export function registerSalesRoutes(context) {
       const saved = { ...order, id: `o-${Date.now()}`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (salesRequest) { context.demoOrders.unshift(saved); return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` }); }
       reserveDemoOrder(saved, packer, allowZeroStockSales);
-      for (const item of saved.items) if (updateCatalogPriceSkus.has(item.sku)) { const product = context.demoProductStore.find((entry) => entry.sku === item.sku); if (product) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; } }
+      for (const item of saved.items) if (updateCatalogPriceSkus.has(item.sku)) { const product = context.demoProductStore.find((entry) => entry.sku === item.sku); if (product) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); } }
       context.demoOrders.unshift(saved);
       await recordActivityEvent('sale_created', saved, request.user);
       notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
@@ -317,7 +323,7 @@ export function registerSalesRoutes(context) {
             if (decision === 'approved' && packer) {
               const product = item.productId ? await Product.findById(item.productId).session(session) : await Product.findOne({ sku: item.sku }).session(session);
               if (!product) throw Object.assign(new Error(`Product ${item.sku} no longer exists.`), { status: 409 });
-              if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; }
+              if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); }
               applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
               await product.save({ session });
               await context.consumeReservedStock({ items: [item] }, session);
@@ -362,7 +368,7 @@ export function registerSalesRoutes(context) {
         if (decision === 'approved' && packer) {
           const product = context.demoProductStore.find((entry) => entry.sku === item.sku);
           if (!product) throw Object.assign(new Error(`Product ${item.sku} no longer exists.`), { status: 409 });
-          if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; }
+          if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); }
           applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
           context.consumeDemoStock({ items: [item] });
           order.stockDeductedAt = new Date().toISOString();

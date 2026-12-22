@@ -1,3 +1,4 @@
+import { isGstRate, productGstRate } from '../shared/gst.js';
 import 'dotenv/config';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -315,7 +316,7 @@ function normalizeProduct(product) {
   return {
     id: String(value._id || value.id), productNumber: Number(value.productNumber || 0) || null, name: value.name || '', sku: value.sku, brand: value.brand,
     category: value.category || 'General', carType: value.carType || '', unit: value.unit || 'PCS', vehicleFitment: value.vehicleFitment || [],
-    oe, price: Number(value.price || 0), priceIncludesGst: Boolean(value.priceIncludesGst),
+    oe, price: Number(value.price || 0), priceIncludesGst: Boolean(value.priceIncludesGst), gstRate: productGstRate(value.gstRate),
     cost: Number(value.cost || 0), reorderPoint: Number(value.reorderPoint || 0), barcode: value.barcode || '',
     locations: Array.isArray(value.locations) ? value.locations.map((location) => ({ warehouse: location.warehouse, rack: location.rack, qty: Number(location.qty || 0), reserved: Number(location.reserved || 0) })) : [],
     wooCommerceId: value.wooCommerceId || null, updatedAt: value.updatedAt ? new Date(value.updatedAt).toISOString() : '',
@@ -725,6 +726,7 @@ async function cachedJson(key, ttlSeconds, load) {
 }
 
 function validateProduct(input) {
+  if (input.gstRate != null && !isGstRate(input.gstRate)) throw Object.assign(new Error('GST rate must be 5% or 18%.'), { status: 400 });
   const sku = String(input.sku || '').trim().toUpperCase();
   const name = String(input.name || '').trim();
   const brand = String(input.brand || '').trim();
@@ -757,7 +759,7 @@ function validateProduct(input) {
     name: name.slice(0, 160), sku, brand, category, carType,
     unit: String(input.unit || 'PCS').trim().toUpperCase().slice(0, 20) || 'PCS',
     vehicleFitment: fitments, oe,
-    price: Math.max(0, Number(input.price || 0)), priceIncludesGst: Boolean(input.priceIncludesGst), cost: Math.max(0, Number(input.cost || 0)),
+    price: Math.max(0, Number(input.price || 0)), priceIncludesGst: Boolean(input.priceIncludesGst), gstRate: productGstRate(input.gstRate), cost: Math.max(0, Number(input.cost || 0)),
     reorderPoint: Math.max(0, Number(input.reorderPoint || 0)), barcode, locations,
   };
   normalized.searchTerms = productSearchTerms(normalized);
@@ -879,6 +881,7 @@ async function createAssignedOrder(orderData, user, allowZeroStockSales, updateC
         if (updateCatalogPriceSkus.has(item.sku)) {
           product.price = item.unitPrice;
           product.priceIncludesGst = item.gstIncluded;
+          product.gstRate = productGstRate(item.gstRate);
         }
         applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
         await product.save({ session });

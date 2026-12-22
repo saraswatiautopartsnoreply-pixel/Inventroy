@@ -45,7 +45,7 @@ export function parseProductCsv(source) {
       product = {
         ...(id ? { id } : {}), sku, name: value(row, 'name'), brand: value(row, 'brand'), category: value(row, 'category') || 'General', carType: value(row, 'cartype'), unit: (value(row, 'unit') || value(row, 'uom') || 'PCS').toUpperCase(),
         oe: parseOeValues(value(row, 'oe')), barcode: value(row, 'barcode'),
-        price: Number(value(row, 'price')) || 0, priceIncludesGst: ['true', 'yes', '1'].includes(value(row, 'priceincludesgst').toLowerCase()), cost: Number(value(row, 'cost')) || 0, reorderPoint: Number(value(row, 'reorderpoint')) || 0,
+        price: Number(value(row, 'price')) || 0, priceIncludesGst: ['true', 'yes', '1'].includes(value(row, 'priceincludesgst').toLowerCase()), gstRate: value(row, 'gstrate') ? Number(value(row, 'gstrate')) : 18, cost: Number(value(row, 'cost')) || 0, reorderPoint: Number(value(row, 'reorderpoint')) || 0,
         vehicleFitment: [], locations: [], row: rowIndex + 2, providedFields: headers,
       };
       grouped.set(groupKey, product);

@@ -34,3 +34,23 @@
 }
 .inventory-page .warehouse-stock-item b { font-size: 10px; }
 .inventory-page .warehouse-stock-empty { color: var(--muted, #778594); }
+.inventory-page .inventory-filters:has(+ .search-feedback) {
+  margin-bottom: 0;
+}
+
+.inventory-page .search-feedback {
+  margin: 7px 2px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.gst-rate-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.gst-rate-options .inline-check {
+  margin: 0;
+  cursor: pointer;
+}

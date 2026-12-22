@@ -1,0 +1,33 @@
+/* Keep dialogs anchored to the viewport, including when opened from another dialog. */
+@media screen {
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: clamp(12px, 3vh, 24px);
+    overflow: hidden;
+  }
+
+  .fitment-research-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 700px);
+    max-height: min(90vh, 850px);
+    max-height: min(90dvh, 850px);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .fitment-research-modal > .modal-header {
+    flex: 0 0 auto;
+  }
+
+  .fitment-research-modal > .fitment-research-content {
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
