@@ -169,8 +169,8 @@ export function registerSalesRoutes(context) {
   
   app.get('/api/sales/history', requireAuth, requireInquiry, async (request, response, next) => {
     try {
-      const window = salesWindow(String(request.query.range || '24h'));
-      if (!window) return response.status(400).json({ error: 'Choose a valid sales date range.' });
+      const window = salesWindow(String(request.query.range || '24h'), Date.now(), { from: request.query.from, to: request.query.to });
+      if (!window) return response.status(400).json({ error: 'Choose a valid sales date range with a start date on or before the end date.' });
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
       const pageSize = 100;
       const query = String(request.query.q || '').trim().slice(0, 100);

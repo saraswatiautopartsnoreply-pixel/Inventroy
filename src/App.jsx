@@ -32,6 +32,16 @@ const ROLE_PERMISSIONS = {
 };
 const canInquire = (user) => ['Admin', 'Store Manager', 'Sales Person'].includes(user?.role);
 const PRODUCT_PAGE_SIZE = 25;
+const SALES_DATE_FILTERS = [
+  { id: '24h', label: 'Daily cycle · 11:59 pm reset' },
+  { id: '1d', label: 'Last 24 hours' },
+  { id: '7d', label: 'Last week · 7 days' },
+  { id: '30d', label: 'Last month · 30 days' },
+  { id: '90d', label: 'Last 3 months · 90 days' },
+  { id: '180d', label: 'Last 6 months · 180 days' },
+  { id: 'custom', label: 'Custom dates' },
+];
+const todayInIndia = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const ORDER_DATE_FILTERS = [{ id: '24h', label: 'Last 24 hours', ms: 24 * 60 * 60 * 1000 }, { id: '30d', label: 'Last 30 days', ms: 30 * 24 * 60 * 60 * 1000 }, { id: '90d', label: 'Last 90 days', ms: 90 * 24 * 60 * 60 * 1000 }];
 const isOrderWithin = (order, range = '24h') => { const filter = ORDER_DATE_FILTERS.find((item) => item.id === range) || ORDER_DATE_FILTERS[0]; const createdAt = new Date(order.createdAt).getTime(); return Number.isFinite(createdAt) && createdAt >= Date.now() - filter.ms; };
 const normalizeSearchValue = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1456,16 +1466,22 @@ function SalesHistoryPage({ orders, onInvoice }) {
   const [data, setData] = useState({ items: [], page: 1, pages: 1, count: 0, summary: {} });
   const [page, setPage] = useState(1); const [query, setQuery] = useState(''); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [dateRange, setDateRange] = useState('24h'); const [cycle, setCycle] = useState(0);
+  const [dates, setDates] = useState(() => ({ from: todayInIndia(), to: todayInIndia() }));
+  const [appliedDates, setAppliedDates] = useState(null);
+  const [dateError, setDateError] = useState('');
   useEffect(() => {
+    if (dateRange === 'custom' && !appliedDates) return undefined;
     let active = true;
     const timer = window.setTimeout(() => {
       setLoading(true); setError('');
-      api(`/sales/history?page=${page}&range=${dateRange}&q=${encodeURIComponent(query.trim())}`).then((result) => {
+      const params = new URLSearchParams({ page: String(page), range: dateRange, q: query.trim() });
+      if (dateRange === 'custom') { params.set('from', appliedDates.from); params.set('to', appliedDates.to); }
+      api(`/sales/history?${params}`).then((result) => {
         if (active) setData({ ...result, window: { ...result.window, receivedAt: Date.now() } });
       }).catch((failure) => { if (active) setError(failure.message || 'Could not load sales history.'); }).finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [page, query, dateRange, cycle]);
+  }, [page, query, dateRange, cycle, appliedDates]);
   useEffect(() => {
     if (dateRange !== '24h' || !data.window?.nextResetAt) return undefined;
     const delay = new Date(data.window.nextResetAt).getTime() - new Date(data.window.serverNow).getTime();
@@ -1483,10 +1499,23 @@ function SalesHistoryPage({ orders, onInvoice }) {
   }) : [];
   const summary = data.summary || {};
   return <><section className="page-heading"><div><h1>Sales history</h1><p>Every sold part with its customer, selling price, seller, and warehouse. Records are retained for {data.retentionDays || 210} days.</p></div></section>
-    <div className="order-summary"><div><span>Sales orders</span><strong>{summary.orderCount || 0}</strong></div><div><span>Sales total</span><strong>{fmt(summary.salesTotal || 0)}</strong></div><div><span>Units sold</span><strong>{summary.unitsSold || 0}</strong></div><div><span>Best seller</span><strong className="best-seller-value">{summary.bestSeller || '—'}</strong></div></div>
-    <section className="sales-history-toolbar"><div className="orders-toolbar-options"><label><span>Sold</span><select value={dateRange} onChange={event => { setDateRange(event.target.value); setPage(1); setData({ items: [], page: 1, pages: 1, count: 0, summary: {} }); }}>
-      {ORDER_DATE_FILTERS.map(item => <option key={item.id} value={item.id}>{item.id === '24h' ? 'Daily 24 hours' : item.label}</option>)}
+    <section className="sales-history-toolbar"><div className="orders-toolbar-options"><label><span>Date range</span><select value={dateRange} onChange={event => {
+      setDateRange(event.target.value); setPage(1); setAppliedDates(null); setDateError(''); setError(''); setLoading(event.target.value !== 'custom');
+      setData({ items: [], page: 1, pages: 1, count: 0, summary: {} });
+    }}>
+      {SALES_DATE_FILTERS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label></div>{dateRange === '24h' && <SalesWindowTimer window={data.window} />}</section>
+    {dateRange === 'custom' && <form className="sales-custom-dates" onSubmit={event => {
+      event.preventDefault();
+      if (!dates.from || !dates.to || dates.from > dates.to || dates.to > todayInIndia()) { setDateError('Choose valid dates with the start on or before the end.'); return; }
+      setDateError(''); setPage(1); setLoading(true); setAppliedDates({ ...dates });
+      setData({ items: [], page: 1, pages: 1, count: 0, summary: {} });
+    }}>
+      <label>From (IST)<input type="date" required max={todayInIndia()} value={dates.from} onChange={event => setDates(old => ({ ...old, from: event.target.value }))} /></label>
+      <label>To (IST)<input type="date" required min={dates.from} max={todayInIndia()} value={dates.to} onChange={event => setDates(old => ({ ...old, to: event.target.value }))} /></label>
+      <button className="button button-primary" type="submit">Apply dates</button>{dateError && <span className="form-error">{dateError}</span>}
+    </form>}
+    <div className="order-summary"><div><span>Sales orders</span><strong>{summary.orderCount || 0}</strong></div><div><span>Sales total</span><strong>{fmt(summary.salesTotal || 0)}</strong></div><div><span>Units sold</span><strong>{summary.unitsSold || 0}</strong></div><div><span>Best seller</span><strong className="best-seller-value">{summary.bestSeller || '—'}</strong></div></div>
     <section className="audit-panel sales-history-panel"><header><div><h2>Product sales</h2><p>{data.count || 0} matching sale order{data.count === 1 ? '' : 's'} in the selected period</p></div><label className="sales-history-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search customer, order, part or seller" /></label></header>
       {error && <p className="form-error audit-error">{error}</p>}
       <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Sold at</th><th>Order / party</th><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th><th>Sold by</th><th>Warehouse</th><th>Total</th></tr></thead><tbody>{data.items.flatMap((event) => event.items.map((item, index) => <tr key={`${event.eventKey || event._id}-${item.sku}-${index}`}><td>{dateTime(event.occurredAt)}</td><td><strong>{event.orderNumber}</strong><small>{event.customerName || 'Walk-in customer'}</small></td><td><strong>{item.name}</strong><small>{item.sku} | {item.gstRate === 18 ? (item.gstIncluded ? 'GST included' : 'GST added at 18%') : 'GST details unavailable'}</small></td><td>{item.quantity} {item.unit || 'PCS'}</td><td>{fmt(item.unitPrice)}</td><td>{fmt(item.lineTotal)}</td><td>{event.actorName}<small>{event.actorRole}</small></td><td>{event.warehouse}</td><td><strong>{fmt(event.total)}</strong></td></tr>))}{!data.items.length && <tr><td colSpan="9">{loading ? 'Loading sales history…' : query ? 'No sales match this search.' : 'No sales have been recorded yet.'}</td></tr>}</tbody></table></div>

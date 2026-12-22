@@ -15,3 +15,25 @@
   font-variant-numeric: tabular-nums;
 }
 .sales-window-timer strong { color: var(--ink, #263747); }
+
+.sales-custom-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 10px 0 16px;
+}
+.sales-custom-dates label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted, #687584);
+  font-size: 12px;
+}
+.sales-custom-dates input {
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid var(--line, #dce3ed);
+  border-radius: 6px;
+  background: var(--surface, transparent);
+  color: inherit;
+}
