@@ -1,3 +1,4 @@
+import { salesWindow } from '../services/sales-window.js';
 export function registerSalesRoutes(context) {
   const {
     ActivityEvent,
@@ -168,29 +169,38 @@ export function registerSalesRoutes(context) {
   
   app.get('/api/sales/history', requireAuth, requireInquiry, async (request, response, next) => {
     try {
-      const since = new Date(Date.now() - auditRetentionMs);
+      const window = salesWindow(String(request.query.range || '24h'));
+      if (!window) return response.status(400).json({ error: 'Choose a valid sales date range.' });
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
       const pageSize = 100;
       const query = String(request.query.q || '').trim().slice(0, 100);
+      const period = { $gte: window.since, $lte: window.until };
       if (context.dataSource === 'mongodb') {
-        const filter = { type: 'sale_created', occurredAt: { $gte: since } };
+        const filter = { type: 'sale_created', occurredAt: period };
         if (request.user.role === 'Sales Person') filter.actorId = request.user.id;
         if (query) {
           const safe = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           filter.$or = [{ orderNumber: { $regex: safe, $options: 'i' } }, { customerName: { $regex: safe, $options: 'i' } }, { actorName: { $regex: safe, $options: 'i' } }, { 'items.sku': { $regex: safe, $options: 'i' } }, { 'items.name': { $regex: safe, $options: 'i' } }];
         }
-        const [items, count, totals] = await Promise.all([
+        const [items, totals] = await Promise.all([
           ActivityEvent.find(filter).sort({ occurredAt: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
-          ActivityEvent.countDocuments(filter),
-          ActivityEvent.aggregate([{ $match: filter }, { $group: { _id: null, salesTotal: { $sum: '$total' }, orderCount: { $sum: 1 }, unitsSold: { $sum: { $sum: '$items.quantity' } } } }]),
+          ActivityEvent.aggregate([{ $match: filter }, { $facet: {
+            summary: [{ $group: { _id: null, salesTotal: { $sum: '$total' }, orderCount: { $sum: 1 }, unitsSold: { $sum: { $sum: '$items.quantity' } } } }],
+            best: [{ $unwind: '$items' }, { $group: { _id: '$items.sku', units: { $sum: '$items.quantity' } } }, { $sort: { units: -1, _id: 1 } }, { $limit: 1 }],
+          } }]),
         ]);
-        const summary = totals[0] || { salesTotal: 0, orderCount: 0, unitsSold: 0 };
-        return response.json({ items, page, pageSize, count, pages: Math.max(1, Math.ceil(count / pageSize)), summary, retentionDays: auditRetentionDays });
+        const summary = totals[0]?.summary[0] || { salesTotal: 0, orderCount: 0, unitsSold: 0 };
+        const count = summary.orderCount;
+        summary.bestSeller = totals[0]?.best[0]?._id || '';
+        return response.json({ items, page, pageSize, count, pages: Math.max(1, Math.ceil(count / pageSize)), summary, window, retentionDays: auditRetentionDays });
       }
-      const matching = context.demoActivityEvents.filter((event) => event.type === 'sale_created' && new Date(event.occurredAt) >= since && (request.user.role !== 'Sales Person' || event.actorId === request.user.id) && (!query || [event.orderNumber, event.customerName, event.actorName, ...event.items.flatMap((item) => [item.sku, item.name])].some((value) => String(value || '').toLowerCase().includes(query.toLowerCase()))));
+      const matching = context.demoActivityEvents.filter((event) => event.type === 'sale_created' && new Date(event.occurredAt) >= window.since && new Date(event.occurredAt) <= window.until && (request.user.role !== 'Sales Person' || event.actorId === request.user.id) && (!query || [event.orderNumber, event.customerName, event.actorName, ...event.items.flatMap((item) => [item.sku, item.name])].some((value) => String(value || '').toLowerCase().includes(query.toLowerCase()))));
       const start = (page - 1) * pageSize;
       const summary = matching.reduce((total, event) => ({ salesTotal: total.salesTotal + event.total, orderCount: total.orderCount + 1, unitsSold: total.unitsSold + event.items.reduce((sum, item) => sum + item.quantity, 0) }), { salesTotal: 0, orderCount: 0, unitsSold: 0 });
-      return response.json({ items: matching.slice(start, start + pageSize), page, pageSize, count: matching.length, pages: Math.max(1, Math.ceil(matching.length / pageSize)), summary, retentionDays: auditRetentionDays });
+      const units = new Map();
+      for (const event of matching) for (const item of event.items) units.set(item.sku, (units.get(item.sku) || 0) + item.quantity);
+      summary.bestSeller = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || '';
+      return response.json({ items: matching.slice(start, start + pageSize), page, pageSize, count: matching.length, pages: Math.max(1, Math.ceil(matching.length / pageSize)), summary, window, retentionDays: auditRetentionDays });
     } catch (error) { return next(error); }
   });
   

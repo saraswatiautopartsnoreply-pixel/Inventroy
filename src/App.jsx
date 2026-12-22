@@ -761,7 +761,7 @@ function App() {
       catch (failure) { setWooStatus({ ...status, connected: false, connectionError: failure.message }); }
     } catch (failure) { setToast(failure.message); }
   };
-  useEffect(() => { if (['Overview', 'Reports', 'Sales history'].includes(page) && currentUser) loadReports(); if (['WooCommerce', 'Website Products', 'Website Orders', 'Car Check'].includes(page) && canInquire(currentUser)) loadWooStatus(); }, [page, currentUser]);
+  useEffect(() => { if (['Overview', 'Reports'].includes(page) && currentUser) loadReports(); if (['WooCommerce', 'Website Products', 'Website Orders', 'Car Check'].includes(page) && canInquire(currentUser)) loadWooStatus(); }, [page, currentUser]);
   const runWooAction = async (action, payload) => { setBusy(true); try { const result = await api(`/integrations/woocommerce/${action}`, { method: 'POST', ...(payload ? { body: JSON.stringify(payload) } : {}) }); setToast(result.message); if (action.includes('pull')) { const [p, o] = await Promise.all([api('/products'), api('/orders')]); setProducts(p.items); setOrders(o.items); } return result; } catch (failure) { setToast(failure.message); return null; } finally { setBusy(false); } };
   const assignWebsiteOrder = async (orderId, warehouse, packerId) => {
     setBusy(true);
@@ -861,7 +861,7 @@ function App() {
         {page === 'System settings' && currentUser.role === 'Admin' && <SystemSettingsPage settings={systemSettings} saving={settingsSaving} onSave={saveSystemSettings} />}
         {page === 'Orders' && <OrdersPage orders={orders} canCreate={canEdit || isSalesPerson} canPaymentLink={canInquire(currentUser)} onCreate={openNewOrder} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPaymentLink={openPaymentLink} onPhotos={setPhotoOrder} onApproved={approveSalesRequest} user={currentUser} />}
         {page === 'Packing' && <><PackerAlerts user={currentUser} /><OrdersPage orders={orders.filter((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status))} canCreate={false} packingOnly user={currentUser} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPhotos={setPhotoOrder} /></>}
-        {page === 'Sales history' && <SalesHistoryPage orders={orders} onInvoice={setInvoiceOrder} report={salesReport} />}
+        {page === 'Sales history' && <SalesHistoryPage orders={orders} onInvoice={setInvoiceOrder} />}
         {page === 'Payment Links' && canInquire(currentUser) && <PaymentLinksPage links={paymentLinks} loading={paymentLinksLoading} saving={paymentLinksSaving} razorpay={razorpayStatus} onCreate={createCustomPaymentLink} onRefresh={refreshCustomPaymentLinks} />}
         {page === 'Website Orders' && canInquire(currentUser) && <WebsiteOrdersPage orders={orders.filter((order) => order.source === 'woocommerce')} busy={busy} connected={wooStatus?.connected} onImport={importWebsiteOrders} onAssign={assignWebsiteOrder} onWhatsApp={(order, kind) => setWhatsAppDraft({ order, kind })} />}
         {page === 'Car Check' && canInquire(currentUser) && <CarCheckPage connected={wooStatus?.connected} />}
@@ -1440,22 +1440,54 @@ function InvoiceModal({ order, onClose }) {
   return <Modal title="Sales invoice" onClose={onClose} wide><div className="invoice-sheet"><header className="invoice-head"><div><div className="invoice-brand"><Box size={19} /> Saraswati Inventory System</div><span>Sales invoice</span></div><div className="invoice-number"><strong>{order.invoiceNumber}</strong><span>Order {order.orderNumber}</span><span>{new Date(order.createdAt).toLocaleDateString('en-IN')}</span></div></header><div className="invoice-parties"><div><small>BILL TO</small><strong>{order.customer.name}</strong>{order.customer.address && <span>{order.customer.address}</span>}{order.customer.phone && <span>{order.customer.phone}</span>}{order.customer.gstin && <span>GSTIN: {order.customer.gstin}</span>}</div><div><small>FULFILLED FROM</small><strong>{warehouses.find((location) => location.code === order.warehouse)?.name || order.warehouse}</strong><span>Order status: {STATUS_LABELS[order.status]}</span><span>Payment: {order.paymentStatus || 'unpaid'} via {order.paymentMethod?.replaceAll('_', ' ') || 'cash'}</span></div></div><table className="invoice-lines"><thead><tr><th>Part / SKU</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{invoiceItems.map((item) => <tr key={item.sku}><td><strong>{item.name}</strong><small>{item.brand} | {item.sku} | {item.gstRate === 18 ? (item.gstIncluded ? 'GST included' : 'GST added at 18%') : 'GST details unavailable'}</small></td><td>{item.quantity} {item.unit || 'PCS'}</td><td>{fmt(item.unitPrice)}</td><td>{fmt(item.lineTotal)}</td></tr>)}</tbody></table><div className="invoice-total"><span>Subtotal</span><b>{fmt(order.subtotal)}</b>{order.discountAmount > 0 && <><span>Discount</span><b>−{fmt(order.discountAmount)}</b></>}{order.shippingAmount > 0 && <><span>Shipping</span><b>{fmt(order.shippingAmount)}</b></>}<span>Tax ({order.taxRate || 0}%)</span><b>{fmt(order.taxAmount)}</b><strong>Invoice total</strong><strong>{fmt(order.total)}</strong><span>Amount paid</span><b>{fmt(order.amountPaid || 0)}</b><strong>Balance due</strong><strong>{fmt(order.balanceDue || 0)}</strong></div><div className="invoice-note">Thank you for your purchase. Keep this invoice for your records.</div></div><footer className="modal-actions invoice-actions"><span className="helper-text">Print or save this invoice as PDF.</span><button className="button button-quiet" onClick={onClose}>Close</button><button className="button button-primary" onClick={() => window.print()}><Printer size={15} /> Print invoice</button></footer></Modal>;
 }
 
-function SalesHistoryPage({ orders, onInvoice, report }) {
+function SalesWindowTimer({ window }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
+    return () => globalThis.clearInterval(timer);
+  }, []);
+  if (!window) return null;
+  const seconds = Math.max(0, Math.ceil((new Date(window.nextResetAt).getTime() - new Date(window.serverNow).getTime() - (now - window.receivedAt)) / 1000));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
+  return <span className="sales-window-timer" title="The daily sales window resets at 11:59 pm India time"><Clock3 size={15} /> Resets in <strong>{clock}</strong> · 11:59 pm IST</span>;
+}
+
+function SalesHistoryPage({ orders, onInvoice }) {
   const [data, setData] = useState({ items: [], page: 1, pages: 1, count: 0, summary: {} });
   const [page, setPage] = useState(1); const [query, setQuery] = useState(''); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const [dateRange, setDateRange] = useState('24h'); const [cycle, setCycle] = useState(0);
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       setLoading(true); setError('');
-      api(`/sales/history?page=${page}&q=${encodeURIComponent(query.trim())}`).then((result) => { if (active) setData(result); }).catch((failure) => { if (active) setError(failure.message || 'Could not load sales history.'); }).finally(() => { if (active) setLoading(false); });
+      api(`/sales/history?page=${page}&range=${dateRange}&q=${encodeURIComponent(query.trim())}`).then((result) => {
+        if (active) setData({ ...result, window: { ...result.window, receivedAt: Date.now() } });
+      }).catch((failure) => { if (active) setError(failure.message || 'Could not load sales history.'); }).finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [page, query]);
-  const legacyOrders = orders.filter((order) => !order.createdById && !data.items.some((event) => event.orderNumber === order.orderNumber));
+  }, [page, query, dateRange, cycle]);
+  useEffect(() => {
+    if (dateRange !== '24h' || !data.window?.nextResetAt) return undefined;
+    const delay = new Date(data.window.nextResetAt).getTime() - new Date(data.window.serverNow).getTime();
+    const elapsed = Date.now() - data.window.receivedAt;
+    const timer = window.setTimeout(() => { setPage(1); setCycle(value => value + 1); }, Math.max(0, delay - elapsed) + 500);
+    return () => window.clearTimeout(timer);
+  }, [dateRange, data.window]);
+  const legacyOrders = data.window ? orders.filter((order) => {
+    const created = new Date(order.createdAt).getTime();
+    const term = query.trim().toLowerCase();
+    return !order.createdById && ['ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed'].includes(order.status)
+      && created >= new Date(data.window.since).getTime() && created <= new Date(data.window.until).getTime()
+      && !data.items.some(event => event.orderNumber === order.orderNumber)
+      && (!term || [order.orderNumber, order.customer?.name, ...order.items.flatMap(item => [item.sku, item.name])].some(value => String(value || '').toLowerCase().includes(term)));
+  }) : [];
   const summary = data.summary || {};
   return <><section className="page-heading"><div><h1>Sales history</h1><p>Every sold part with its customer, selling price, seller, and warehouse. Records are retained for {data.retentionDays || 210} days.</p></div></section>
-    <div className="order-summary"><div><span>Sales orders</span><strong>{summary.orderCount || 0}</strong></div><div><span>Sales total</span><strong>{fmt(summary.salesTotal || 0)}</strong></div><div><span>Units sold</span><strong>{summary.unitsSold || 0}</strong></div><div><span>Best seller</span><strong className="best-seller-value">{report?.bestSellers?.[0]?.sku || '—'}</strong></div></div>
-    <section className="audit-panel sales-history-panel"><header><div><h2>Product sales</h2><p>{data.count || 0} matching sale order{data.count === 1 ? '' : 's'} in the retention period</p></div><label className="sales-history-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search customer, order, part or seller" /></label></header>
+    <div className="order-summary"><div><span>Sales orders</span><strong>{summary.orderCount || 0}</strong></div><div><span>Sales total</span><strong>{fmt(summary.salesTotal || 0)}</strong></div><div><span>Units sold</span><strong>{summary.unitsSold || 0}</strong></div><div><span>Best seller</span><strong className="best-seller-value">{summary.bestSeller || '—'}</strong></div></div>
+    <section className="sales-history-toolbar"><div className="orders-toolbar-options"><label><span>Sold</span><select value={dateRange} onChange={event => { setDateRange(event.target.value); setPage(1); setData({ items: [], page: 1, pages: 1, count: 0, summary: {} }); }}>
+      {ORDER_DATE_FILTERS.map(item => <option key={item.id} value={item.id}>{item.id === '24h' ? 'Daily 24 hours' : item.label}</option>)}
+    </select></label></div>{dateRange === '24h' && <SalesWindowTimer window={data.window} />}</section>
+    <section className="audit-panel sales-history-panel"><header><div><h2>Product sales</h2><p>{data.count || 0} matching sale order{data.count === 1 ? '' : 's'} in the selected period</p></div><label className="sales-history-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search customer, order, part or seller" /></label></header>
       {error && <p className="form-error audit-error">{error}</p>}
       <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Sold at</th><th>Order / party</th><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th><th>Sold by</th><th>Warehouse</th><th>Total</th></tr></thead><tbody>{data.items.flatMap((event) => event.items.map((item, index) => <tr key={`${event.eventKey || event._id}-${item.sku}-${index}`}><td>{dateTime(event.occurredAt)}</td><td><strong>{event.orderNumber}</strong><small>{event.customerName || 'Walk-in customer'}</small></td><td><strong>{item.name}</strong><small>{item.sku} | {item.gstRate === 18 ? (item.gstIncluded ? 'GST included' : 'GST added at 18%') : 'GST details unavailable'}</small></td><td>{item.quantity} {item.unit || 'PCS'}</td><td>{fmt(item.unitPrice)}</td><td>{fmt(item.lineTotal)}</td><td>{event.actorName}<small>{event.actorRole}</small></td><td>{event.warehouse}</td><td><strong>{fmt(event.total)}</strong></td></tr>))}{!data.items.length && <tr><td colSpan="9">{loading ? 'Loading sales history…' : query ? 'No sales match this search.' : 'No sales have been recorded yet.'}</td></tr>}</tbody></table></div>
       <footer className="audit-pagination"><span>Page {data.page || page} of {data.pages || 1} · 100 orders per page</span><div><button className="button button-quiet button-small" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button><button className="button button-quiet button-small" disabled={page >= (data.pages || 1) || loading} onClick={() => setPage((value) => value + 1)}>Next</button></div></footer>

@@ -1,0 +1,17 @@
+.sales-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+}
+.sales-window-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted, #687584);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sales-window-timer strong { color: var(--ink, #263747); }
