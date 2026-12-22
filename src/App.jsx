@@ -8,6 +8,7 @@ import {
   BarChart3, FileSpreadsheet, PlugZap, Printer, FileUp, FileDown, UserRound, CarFront, MessageCircle, Moon, Sun, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { defaultRacks, stockTotal, warehouses } from './data';
+import { inventoryWarehouseStock } from './inventory-stock.js';
 import { parseProductCsv } from './csv';
 import { LocalFitmentContent } from './LocalFitment';
 import JsBarcode from 'jsbarcode';
@@ -106,21 +107,42 @@ function FitmentResearchModal({ research, onClose }) {
 function ProductForm({ product, racks, user, onClose, onSave }) {
   const [form, setForm] = useState(() => product ? { unit: 'PCS', carType: '', ...structuredClone(product), locations: structuredClone(product.locations).filter((location) => location.rack !== 'BACKORDER') } : { name: '', sku: '', brand: '', category: 'General', carType: '', unit: 'PCS', oe: [], price: '', priceIncludesGst: false, cost: '', reorderPoint: 0, barcode: '', vehicleFitment: [], locations: [{ warehouse: user?.role === 'Store Manager' ? user.warehouse : 'KG', rack: 'G-1A', qty: 0 }] });
   const [oeText, setOeText] = useState((product?.oe || []).join(', '));
-  const [fitmentText, setFitmentText] = useState((product?.vehicleFitment || []).map((fitment) => [fitment.make, fitment.model, fitment.yearFrom, fitment.yearTo, fitment.engine].filter(Boolean).join('|')).join('; '));
+  const [localRows, setLocalRows] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState(product?.id);
+  const [existingFitments, setExistingFitments] = useState(null);
+  useEffect(() => {
+    if (!product?.sku) return undefined;
+    let active = true;
+    api('/local-fitments?sku=' + encodeURIComponent(product.sku)).then(result => { if (active) setExistingFitments(result); }).catch(() => {});
+    return () => { active = false; };
+  }, [product?.sku]);
+  const addVehicle = () => setLocalRows(old => [...old, { make: '', model: '', year: '', chassis: '', kw: '', hp: '', ccm: '' }]);
+  const updateVehicle = (index, key, value) => setLocalRows(old => old.map((row, i) => i === index ? { ...row, [key]: value } : row));
   const [error, setError] = useState('');
   const update = (key, value) => setForm((old) => ({ ...old, [key]: value }));
   const updateLoc = (i, key, value) => setForm((old) => ({ ...old, locations: old.locations.map((loc, n) => n === i ? { ...loc, [key]: value } : loc) }));
   const visibleLocations = form.locations.map((location, index) => ({ location, index })).filter(({ location }) => location.rack !== 'BACKORDER' && (user?.role !== 'Store Manager' || location.warehouse === user.warehouse));
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (!form.sku.trim() || !form.brand.trim()) return setError('SKU and brand are required. Product name is optional.');
     const normalizedSku = form.sku.trim().toUpperCase();
     if (!form.barcode.trim()) form.barcode = `890571${normalizedSku.replace(/\D/g, '').padStart(7, '0').slice(-7)}`;
-    const vehicleFitment = fitmentText.split(/[;\n]/).map((line) => { const [make, model, yearFrom, yearTo, engine] = line.split('|').map((value) => value.trim()); return { make, model, yearFrom: Number(yearFrom) || undefined, yearTo: Number(yearTo) || undefined, engine }; }).filter((fitment) => fitment.make || fitment.model);
-    onSave({ ...form, sku: normalizedSku, price: Number(form.price || 0), priceIncludesGst: Boolean(form.priceIncludesGst), cost: Number(form.cost || 0), reorderPoint: Number(form.reorderPoint || 0), oe: oeText.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean), vehicleFitment, locations: form.locations.map((x) => ({ ...x, qty: Math.max(0, Number(x.qty || 0)) })) });
+    const vehicleFitment = form.vehicleFitment || [];
+    const rows = localRows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value.trim()]))).filter(row => Object.values(row).some(Boolean));
+    
+    setError(''); setSaving(true);
+    try { await onSave({ ...form, id: savedId, localRows: rows, sku: normalizedSku, price: Number(form.price || 0), priceIncludesGst: Boolean(form.priceIncludesGst), cost: Number(form.cost || 0), reorderPoint: Number(form.reorderPoint || 0), oe: oeText.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean), vehicleFitment, locations: form.locations.map((x) => ({ ...x, qty: Math.max(0, Number(x.qty || 0)) })) });
+    } catch (failure) { if (failure.savedId) setSavedId(failure.savedId); setError(failure.message); }
+    finally { setSaving(false); }
   };
   return <Modal title={product ? 'Edit product' : 'Add product'} onClose={onClose} wide>
-    <form className="product-form" onSubmit={submit}>
+    <form className="product-form" onSubmit={submit} onKeyDown={(event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.target.tagName === 'TEXTAREA' || event.target.tagName === 'BUTTON') return;
+      event.preventDefault();
+      const fields = [...event.currentTarget.querySelectorAll('input:not(:disabled):not([readonly]), select:not(:disabled), button:not(:disabled)')].filter(el => el.getClientRects().length);
+      fields[fields.indexOf(event.target) + 1]?.focus();
+    }}>
       <div className="form-grid">
         {product?.id && <label className="field"><span>Product ID <small>System generated · read only</small></span><input value={displayProductNumber(product)} readOnly /></label>}
         <label className="field"><span>Product name <small>Optional</small></span><input autoFocus value={form.name || ''} onChange={(e) => update('name', e.target.value)} placeholder="Optional description" /></label>
@@ -133,7 +155,14 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
         <div className="field gst-checkbox-field"><span>GST treatment</span><label className="gst-checkbox-control"><input type="checkbox" checked={Boolean(form.priceIncludesGst)} onChange={(e) => update('priceIncludesGst', e.target.checked)} /><span><strong>Price includes 18% GST</strong><small>Checked: entered price is final. Unchecked: 18% is added at sale.</small></span></label></div>
         <label className="field"><span>Reorder point</span><input type="number" min="0" value={form.reorderPoint || 0} onChange={(e) => update('reorderPoint', e.target.value)} placeholder="0" /></label>
         <label className="field form-span"><span>OE number(s) <small>Separate alternatives with commas</small></span><input value={oeText} onChange={(e) => setOeText(e.target.value)} placeholder="e.g. 8K0698151, 8K0698151A" /></label>
-        <label className="field form-span"><span>Vehicle fitment <small>One per line: make|model|year from|year to|engine</small></span><textarea rows="2" value={fitmentText} onChange={(e) => setFitmentText(e.target.value)} placeholder={'Audi|A4|2012|2016|2.0 TFSI'} /></label>
+        <section className="form-span product-local-fitments">
+          <div className="location-editor-head"><div><h3>Local fitment</h3><p>Enter any vehicle fields you know. Applications are shared by SKU.{existingFitments ? ` ${existingFitments.total} saved.` : ''}</p></div><button type="button" className="text-button" onClick={addVehicle}><Plus size={15} /> Add vehicle</button></div>
+          {existingFitments?.items?.length > 0 && <div className="saved-fitment-list">{existingFitments.items.slice(0, 3).map((row, index) => <small key={index}>{[row.make, row.model, row.year, row.chassis, row.kw && row.kw + ' kW', row.hp && row.hp + ' HP', row.ccm && row.ccm + ' CCM'].filter(Boolean).join(' | ')}</small>)}<small>Manage saved rows in Local Fitment.</small></div>}
+          {localRows.map((row, index) => <div className="product-fitment-row" key={index}>
+            {[['make','Make'], ['model','Model'], ['year','Year / range'], ['chassis','Chassis'], ['kw','kW'], ['hp','HP'], ['ccm','CCM']].map(([key, label]) => <label className="field" key={key}><span>{label}</span><input value={row[key]} onChange={event => updateVehicle(index, key, event.target.value)} placeholder={label} maxLength={{make:120, model:240, year:100, chassis:160, kw:40, hp:40, ccm:40}[key]} /></label>)}
+            <button type="button" className="icon-button" aria-label="Remove vehicle" onClick={() => setLocalRows(old => old.filter((_row, i) => i !== index))}><Trash2 size={15} /></button>
+          </div>)}
+        </section>
         <label className="field form-span"><span>Barcode number</span><input value={form.barcode} onChange={(e) => update('barcode', e.target.value)} placeholder="Generated from SKU if left blank" /></label>
       </div>
       <div className="location-editor-head"><div><h3>Stock locations</h3><p>{user?.role === 'Store Manager' ? `Stock can be added or adjusted only at ${user.warehouse}.` : 'Set warehouse, rack and quantity for each shelf.'}</p></div><button type="button" className="text-button" onClick={() => setForm((old) => ({ ...old, locations: [...old.locations, { warehouse: user?.role === 'Store Manager' ? user.warehouse : 'KG', rack: 'G-1A', qty: 0 }] }))}><Plus size={15} /> Add location</button></div>
@@ -144,7 +173,7 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
         <button type="button" className="icon-button remove-allocation" disabled={visibleLocations.length === 1} onClick={() => setForm((old) => ({ ...old, locations: old.locations.filter((_, n) => n !== i) }))} aria-label="Remove location"><Trash2 size={16} /></button>
       </div>)}</div>
       {error && <div className="form-error">{error}</div>}
-      <footer className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary"><Check size={16} /> Save product</button></footer>
+      <footer className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={saving}><Check size={16} /> Save product</button></footer>
     </form>
   </Modal>;
 }
@@ -257,6 +286,14 @@ function Login({ onLogin, onRegister, onPasskeyLogin, sessionNotice }) {
 }
 
 function App() {
+  const [wooExpanded, setWooExpanded] = useState(() => {
+    if (['Website Products', 'Website Orders', 'Car Check'].includes(pageFromHash())) return true;
+    try { return localStorage.getItem('saraswati:woo-expanded') === 'true'; } catch { return false; }
+  });
+  const toggleWoo = () => setWooExpanded(old => {
+    try { localStorage.setItem('saraswati:woo-expanded', String(!old)); } catch { /* storage unavailable */ }
+    return !old;
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('stockroom:sidebar-collapsed') === 'true'; } catch { return false; }
   });
@@ -298,8 +335,15 @@ function App() {
   const [salesReport, setSalesReport] = useState(null);
   const [wooStatus, setWooStatus] = useState(null);
   const [page, setPage] = useState(pageFromHash);
+  useEffect(() => {
+    if (['Website Products', 'Website Orders', 'Car Check'].includes(page)) setWooExpanded(true);
+  }, [page]);
   const [query, setQuery] = useState('');
   const [searchScope, setSearchScope] = useState(() => pageFromHash() === 'Website Products' ? 'website' : 'inventory');
+  const [vehicleDraft, setVehicleDraft] = useState({});
+  const [vehicleFilters, setVehicleFilters] = useState({});
+  const hasVehicleSearch = Object.values(vehicleFilters).some(Boolean);
+  const inventorySearching = query.trim().length >= 2 || hasVehicleSearch;
   const [searchResponse, setSearchResponse] = useState(null);
   const [searchPending, setSearchPending] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -386,7 +430,7 @@ function App() {
   }, [currentUser]);
   useEffect(() => {
     if (!currentUser) return undefined;
-    const heartbeat = () => api('/auth/heartbeat').catch(() => {});
+    const heartbeat = () => api('/auth/heartbeat', { method: 'POST' }).catch(() => {});
     const refreshWhenVisible = () => { if (document.visibilityState === 'visible') heartbeat(); };
     heartbeat(); const timer = window.setInterval(heartbeat, 30_000);
     window.addEventListener('focus', heartbeat);
@@ -417,7 +461,7 @@ function App() {
     return () => { active = false; };
   }, [currentUser]);
   useEffect(() => {
-    if (!currentUser || currentUser.role === 'Packer' || !['Inventory', 'Overview'].includes(page) || query.trim().length >= 2) return undefined;
+    if (!currentUser || currentUser.role === 'Packer' || !['Inventory', 'Overview'].includes(page) || inventorySearching) return undefined;
     let active = true;
     const parameters = new URLSearchParams({ page: String(productPage), limit: String(PRODUCT_PAGE_SIZE), warehouse: page === 'Inventory' ? warehouseFilter : 'all', stock: page === 'Inventory' ? stockFilter : 'all', category: page === 'Inventory' ? categoryFilter : 'all', carType: page === 'Inventory' ? carTypeFilter : 'all' });
     setProductsLoading(true); setProductsError('');
@@ -425,7 +469,7 @@ function App() {
       .catch((failure) => { if (active) { setProducts([]); setProductTotal(0); setProductsError(failure.message); } })
       .finally(() => { if (active) setProductsLoading(false); });
     return () => { active = false; };
-  }, [currentUser, page, productPage, query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, inventoryRevision]);
+  }, [currentUser, page, productPage, query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, inventoryRevision, vehicleFilters, inventorySearching, hasVehicleSearch]);
   useEffect(() => {
     if (!currentUser || currentUser.role === 'Packer') return undefined;
     let active = true;
@@ -470,7 +514,7 @@ function App() {
   useEffect(() => {
     if (!currentUser) return undefined;
     const isPacker = currentUser.role === 'Packer';
-    const needsProducts = !isPacker && ['Inventory', 'Overview'].includes(page) && query.trim().length < 2;
+    const needsProducts = !isPacker && ['Inventory', 'Overview'].includes(page) && !inventorySearching;
     const needsSummary = !isPacker && page === 'Overview';
     const needsOrders = isPacker
       ? ['Orders', 'Packing'].includes(page)
@@ -498,11 +542,11 @@ function App() {
     };
     timer = window.setTimeout(poll, 8_000 + Math.random() * 12_000);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [currentUser, page, productPage, query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, inventoryRevision]);
-  useEffect(() => { setProductPage(1); }, [query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter]);
+  }, [currentUser, page, productPage, query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, inventoryRevision, vehicleFilters, inventorySearching, hasVehicleSearch]);
+  useEffect(() => { setProductPage(1); }, [query, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, vehicleFilters]);
   useEffect(() => {
     const searchTerm = query.trim();
-    if (currentUser?.role === 'Packer' || searchScope !== 'inventory' || searchTerm.length < 2) {
+    if (currentUser?.role === 'Packer' || searchScope !== 'inventory' || (searchTerm.length < 2 && !hasVehicleSearch)) {
       setSearchResponse(null); setSearchPending(false); setSearchError('');
       return undefined;
     }
@@ -510,18 +554,19 @@ function App() {
     setSearchResponse(null); setSearchPending(true); setSearchError('');
     const timer = window.setTimeout(async () => {
       try {
-        const parameters = new URLSearchParams({ q: searchTerm, warehouse: warehouseFilter, stock: stockFilter, category: categoryFilter, carType: carTypeFilter, page: String(productPage) });
+        const parameters = new URLSearchParams({ q: searchTerm, warehouse: warehouseFilter, stock: stockFilter, category: categoryFilter, carType: carTypeFilter, page: String(productPage), mode: 'product', ...Object.fromEntries(Object.entries(vehicleFilters).map(([key, value]) => ['vehicle_' + key, value])) });
         const response = await fetch(`/api/products/search?${parameters}`, { signal: controller.signal, credentials: 'same-origin', headers: { Accept: 'application/json' } });
-        if (!response.ok) throw new Error(`Search API returned ${response.status}`);
-        setSearchResponse(await response.json());
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Search API returned ${response.status}`);
+        if (!controller.signal.aborted) setSearchResponse(result);
       } catch (error) {
-        if (error.name !== 'AbortError') { setSearchResponse(null); setSearchError('Search service unavailable · showing locally saved products.'); }
+        if (error.name !== 'AbortError') { setSearchResponse(null); setSearchError(error.message || 'Search failed. Please retry.'); }
       } finally {
         if (!controller.signal.aborted) setSearchPending(false);
       }
     }, 320);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, searchScope, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, currentUser, productPage, inventoryRevision]);
+  }, [query, searchScope, warehouseFilter, stockFilter, categoryFilter, carTypeFilter, currentUser, productPage, inventoryRevision, vehicleFilters, inventorySearching, hasVehicleSearch]);
   useEffect(() => {
     const shortcut = (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' || event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) { event.preventDefault(); window.setTimeout(() => searchInputRef.current?.focus(), 0); } };
     window.addEventListener('keydown', shortcut); return () => window.removeEventListener('keydown', shortcut);
@@ -542,7 +587,8 @@ function App() {
   const handleLogout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setProducts([]); setProductTotal(0); setProductSummary(null); setProductsLoading(true); setProductsError(''); setActivity([]); setSearchResponse(null); setQuery(''); setOrders([]); setPage('Overview'); setSessionNotice(''); } };
   const saveProduct = async (payload) => {
     try {
-      const result = await api(payload.id ? `/products/${encodeURIComponent(payload.id)}` : '/products', { method: payload.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+      const { localRows = [], ...productPayload } = payload;
+      const result = await api(payload.id ? `/products/${encodeURIComponent(payload.id)}` : '/products', { method: payload.id ? 'PUT' : 'POST', body: JSON.stringify(productPayload) });
       const saved = result.product;
       setProducts((old) => payload.id ? old.map((item) => item.id === saved.id ? saved : item) : [saved, ...old].slice(0, PRODUCT_PAGE_SIZE));
       setSearchResponse((old) => old ? { ...old, items: payload.id ? old.items.map((item) => item.id === saved.id ? saved : item) : old.items, total: payload.id ? old.total : old.total + 1 } : old);
@@ -551,8 +597,12 @@ function App() {
       setInventoryRevision((revision) => revision + 1);
       api('/products/summary').then(setProductSummary).catch(() => {});
       addActivity(payload.id ? 'Updated product' : 'Added product', `${saved.sku} · ${productDisplayName(saved)}`);
+      if (localRows.length) {
+        try { await api(`/products/${encodeURIComponent(saved.id)}/local-fitments`, { method: 'POST', body: JSON.stringify({ rows: localRows }) }); }
+        catch (failure) { throw Object.assign(new Error('Product saved, but local fitment could not be saved. Please retry. ' + failure.message), { savedId: saved.id }); }
+      }
       setModalProduct(null); setToast(payload.id ? 'Product updated' : `Product added · ID ${displayProductNumber(saved)}`);
-    } catch (failure) { setToast(failure.message); }
+    } catch (failure) { throw failure; }
   };
   const deleteProduct = async (product) => {
     const onHand = stockTotal(product);
@@ -572,15 +622,13 @@ function App() {
   };
   const localQueryProducts = products.filter((p) => {
     const searchTerm = normalizeSearchValue(query);
-    if (query.trim().length < 2) return true;
+    if (!inventorySearching) return true;
     const fields = [p.name, p.sku, p.brand, ...(p.oe || []), p.barcode, p.category, ...(p.vehicleFitment || []).flatMap((fitment) => [fitment.make, fitment.model, fitment.engine])];
     return !query.trim() || (searchTerm
       ? fields.some((value) => normalizeSearchValue(value).includes(searchTerm))
       : fields.some((value) => String(value || '').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   });
-  const searchProducts = query.trim().length < 2 || searchError || !searchResponse
-    ? query.trim().length >= 2 && !searchError && !searchResponse ? [] : localQueryProducts
-    : searchResponse.items;
+  const searchProducts = inventorySearching ? (searchResponse?.items || []) : localQueryProducts;
   const filteredProducts = searchProducts.filter((p) => {
     const warehouseMatch = warehouseFilter === 'all' || p.locations.some((loc) => loc.warehouse === warehouseFilter);
     const quantity = availableFor(p, warehouseFilter);
@@ -614,7 +662,7 @@ function App() {
     if (!isSalesPerson) await loadPackers(currentUser.warehouse || 'KG');
     setOrderModalOpen(true);
   };
-  const navClick = (name) => { if (currentUser?.role === 'Packer' && !['Orders', 'Packing'].includes(name)) return; if (name === 'Inventory') setSearchScope('inventory'); if (name === 'Website Products') setSearchScope('website'); setPage(name); setMenuOpen(false); setQuery(''); };
+  const navClick = (name) => { if (['Website Products', 'Website Orders', 'Car Check'].includes(name)) setWooExpanded(true); if (currentUser?.role === 'Packer' && !['Orders', 'Packing'].includes(name)) return; if (name === 'Inventory') setSearchScope('inventory'); if (name === 'Website Products') setSearchScope('website'); setPage(name); setMenuOpen(false); setQuery(''); };
   const selectSearchScope = (scope) => { setSearchScope(scope); setPage(scope === 'website' ? 'Website Products' : 'Inventory'); window.requestAnimationFrame(() => searchInputRef.current?.focus()); };
   const updateGlobalSearch = (value) => { setQuery(value); const destination = searchScope === 'website' ? 'Website Products' : 'Inventory'; if (page !== destination) setPage(destination); };
   const addNewProduct = () => { setEditingProduct(null); setModalProduct({}); };
@@ -777,15 +825,20 @@ function App() {
   return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
-      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id }) => currentUser.role === 'Packer' ? ['Orders', 'Packing'].includes(id) : (id !== 'Local Fitment' || canInquire(currentUser)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin')).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}<button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button></Fragment>)}</nav>
+      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
       <div className="sidebar-bottom"><div className="warehouse-status"><span className="live-dot" /><div><strong>Inventory service</strong><small>Connected</small></div><span className="sync-pulse" /></div><button className="user-menu" onClick={handleLogout}><span className="avatar">{currentUser.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span><span className="user-info"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span><LogOut size={16} /></button></div>
     </aside>
     {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
     <main className="main-content">
-      <header className="topbar"><button className="sidebar-toggle" type="button" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!sidebarCollapsed} aria-controls="main-sidebar" title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button><button className="mobile-menu icon-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>{currentUser.role !== 'Packer' && <label className="global-search"><Search size={19} /><input ref={searchInputRef} value={query} onChange={(event) => updateGlobalSearch(event.target.value)} placeholder={searchScope === 'website' ? 'Search website products by name or SKU' : 'Search part number, OE number, brand or vehicle'} aria-label={searchScope === 'website' ? 'Search website products' : 'Search inventory'} /><select className="global-search-scope" aria-label="Search in" value={searchScope} onChange={(event) => selectSearchScope(event.target.value)}><option value="inventory">Inventory</option><option value="website">Website products</option></select><kbd>/</kbd></label>}<div className="topbar-right">{themeToggle}<span className="topbar-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><button className="topbar-security-button" type="button" onClick={() => setPasskeyManagerOpen(true)}><KeyRound size={15} /><span>Passkeys</span></button><button className="topbar-avatar" type="button" onClick={() => setPasskeyManagerOpen(true)} aria-label="Manage passkeys" title="Passkeys & account security">{currentUser.name.slice(0, 1)}</button></div></header>
-      <div className="page-wrap" key={page}>
+      <header className="topbar"><button className="sidebar-toggle" type="button" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!sidebarCollapsed} aria-controls="main-sidebar" title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button><button className="mobile-menu icon-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>{currentUser.role !== 'Packer' && <label className="global-search"><Search size={19} /><input ref={searchInputRef} value={query} onChange={(event) => updateGlobalSearch(event.target.value)} placeholder={searchScope === 'website' ? 'Search website products by name or SKU' : 'Search SKU, OE, part number, product name or brand'} aria-label={searchScope === 'website' ? 'Search website products' : 'Search inventory'} /><select className="global-search-scope" aria-label="Search in" value={searchScope} onChange={(event) => selectSearchScope(event.target.value)}><option value="inventory">Inventory</option><option value="website">Website products</option></select><kbd>/</kbd></label>}<div className="topbar-right">{themeToggle}<span className="topbar-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><button className="topbar-security-button" type="button" onClick={() => setPasskeyManagerOpen(true)}><KeyRound size={15} /><span>Passkeys</span></button><button className="topbar-avatar" type="button" onClick={() => setPasskeyManagerOpen(true)} aria-label="Manage passkeys" title="Passkeys & account security">{currentUser.name.slice(0, 1)}</button></div></header>
+      <div className={page === "Inventory" ? "page-wrap inventory-page" : "page-wrap"} key={page}>
         {page === 'Inventory' && <>
           <section className="page-heading"><div><h1>Inventory</h1><p>Track parts across every warehouse.</p></div>{canEdit && <button className="button button-primary" onClick={addNewProduct}><Plus size={17} /> Add product</button>}</section>
+          <details className="vehicle-search-disclosure"><summary><CarFront size={17} /><span>Search by vehicle</span>{hasVehicleSearch && <small>Filters active</small>}<ChevronDown size={16} className="vehicle-search-chevron" /></summary>
+          <form className="vehicle-search-panel" onSubmit={event => { event.preventDefault(); setProductPage(1); setVehicleFilters(Object.fromEntries(Object.entries(vehicleDraft).map(([key, value]) => [key, value.trim()]))); }}>
+            <div className="vehicle-search-grid">{[['make', 'Make', 'Mercedes-Benz'], ['model', 'Model', 'W124'], ['year', 'Year', '1988'], ['engine', 'Engine', '2298 cc or 136 HP'], ['chassis', 'Chassis code', '124.043']].map(([field, label, placeholder]) => <label key={field}>{label}<input value={vehicleDraft[field] || ''} onChange={event => setVehicleDraft(old => ({ ...old, [field]: event.target.value }))} placeholder={placeholder} maxLength={100} /></label>)}</div>
+            <div className="vehicle-search-actions"><button type="button" className="text-button" onClick={() => { setVehicleDraft({}); setVehicleFilters({}); setProductPage(1); }}>Clear</button><button className="button button-primary" type="submit" title="Search vehicle parts"><Search size={15} /> Search</button></div>
+          </form></details>
           <section className="inventory-filters" aria-label="Inventory filters">
             <div className="inventory-filter-controls"><label className="inventory-filter-select"><MapPin size={16} /><select value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}><option value="all">All warehouses</option>{warehouses.map((w) => <option key={w.code} value={w.code}>{w.code} · {w.name}</option>)}</select><ChevronDown size={15} /></label><label className="inventory-filter-select"><select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{categoryFilterOptions}</select><ChevronDown size={15} /></label><label className="inventory-filter-select"><select aria-label="Filter by car type" value={carTypeFilter} onChange={(e) => setCarTypeFilter(e.target.value)}><option value="all">All car types</option><option value="Diesel">Diesel</option><option value="Petrol">Petrol</option><option value="EV">EV</option></select><ChevronDown size={15} /></label><span className="inventory-filter-count">{query.trim().length === 1 ? `${filteredProducts.length} products on this page` : `${productTotal.toLocaleString('en-IN')} parts`}</span></div>
             <div className="inventory-filter-tabs" role="tablist" aria-label="Filter by stock status">{[['all', 'All'], ['in', 'In stock'], ['low', 'Low stock'], ['out', 'Out of stock']].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={stockFilter === value} className={stockFilter === value ? 'active' : ''} onClick={() => setStockFilter(value)}>{label}</button>)}</div>
@@ -793,9 +846,9 @@ function App() {
           {searchPending && <p className="search-feedback" role="status">Loading products…</p>}
           {!searchPending && query.trim().length === 1 && <p className="search-feedback" role="status">Enter at least 2 characters to search the full catalog.</p>}
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
-          {!searchPending && searchResponse && query.trim().length >= 2 && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · cached' : ''}</p>}
-          {productsError && query.trim().length < 2 && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
-          <InventoryTable products={productsLoading && query.trim().length < 2 ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={query.trim().length >= 2 ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (query.trim().length < 2 && productsLoading)} localSearch={Boolean(searchError)} searching={query.trim().length >= 2} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
+          {!searchPending && searchResponse && inventorySearching && <p className="search-feedback" role="status">{searchResponse.total} match{searchResponse.total === 1 ? '' : 'es'} · {searchResponse.source === 'mongodb' ? 'MongoDB' : 'demo search'}{searchResponse.cached ? ' · cached' : ''}</p>}
+          {productsError && !inventorySearching && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
+          <InventoryTable products={productsLoading && !inventorySearching ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={inventorySearching ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (!inventorySearching && productsLoading)} localSearch={Boolean(searchError)} searching={inventorySearching} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
         </>}
         {page === 'Overview' && <Overview products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={orders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
@@ -863,14 +916,23 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canVi
       if (requestId === fitmentRequestRef.current) setFitmentResearch({ product, loading: false, error: failure.message, result: null });
     }
   };
-  return <section className="table-region"><div className="table-scroll"><table className="inventory-table"><colgroup><col className="inventory-col-product" /><col className="inventory-col-sku" /><col className="inventory-col-oe" /><col className="inventory-col-brand" /><col className="inventory-col-category" /><col className="inventory-col-available" /><col className="inventory-col-location" /><col className="inventory-col-actions" /></colgroup><thead><tr><th>Product</th><th>SKU</th><th>OE</th><th>Brand</th><th>Category</th><th>Qty</th><th>Location</th><th>Action</th></tr></thead><tbody>{products.map((product) => {
+  return <section className="table-region"><div className="table-scroll"><table className="inventory-table"><colgroup><col className="inventory-col-product" /><col className="inventory-col-sku" /><col className="inventory-col-oe" /><col className="inventory-col-brand" /><col className="inventory-col-category" /><col className="inventory-col-stock" /><col className="inventory-col-actions" /></colgroup><thead><tr><th>Product</th><th>SKU</th><th>OE</th><th>Brand</th><th>Category</th><th>Stock by warehouse</th><th>Action</th></tr></thead><tbody>{products.map((product) => {
     const qty = product.locations.filter((location) => warehouseFilter === 'all' || location.warehouse === warehouseFilter).reduce((sum, location) => sum + Number(location.qty || 0) - Number(location.reserved || 0), 0);
     const displayName = productDisplayName(product);
-    return <tr key={product.id} className="inventory-product-row" onClick={() => onAlternatives(product, allProducts)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onAlternatives(product, allProducts); } }} onContextMenu={(event) => openContextMenu(event, product)}>
+    return <tr key={product.id} className="inventory-product-row" tabIndex={0} onClick={() => onAlternatives(product, allProducts)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onAlternatives(product, allProducts); } }} onContextMenu={(event) => openContextMenu(event, product)}>
       <td className="product-cell"><button className="product-name" onClick={(event) => { event.stopPropagation(); onAlternatives(product, allProducts); }} title="View OE alternatives">{displayName}</button></td>
-      <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td><span className={'quantity ' + (qty < 0 ? 'qty-backorder' : qty === 0 ? 'qty-zero' : qty <= Number(product.reorderPoint || 5) ? 'qty-low' : 'qty-good')}>{qty} {product.unit || 'PCS'}</span>{qty < 0 && <span className="low-note">Backorder</span>}{qty > 0 && qty <= Number(product.reorderPoint || 5) && <span className="low-note">Low stock</span>}</td><td className="location-cell">{product.locations.filter((loc) => warehouseFilter === 'all' || loc.warehouse === warehouseFilter).map((loc) => <span key={loc.warehouse + '-' + loc.rack}>{loc.warehouse ? <><b>{loc.warehouse}</b>{loc.rack && <> · {loc.rack === 'BACKORDER' ? 'Backorder' : loc.rack}</>}</> : loc.rack}</span>)}</td><td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td>
-    </tr>;
-  })}{!products.length && <tr><td className="no-results" colSpan="8">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onLocalFitment(product); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button>{canEdit && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>}{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+      <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td className="warehouse-stock-cell"><WarehouseStock product={product} warehouseFilter={warehouseFilter} /></td>
+    <td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td></tr>;
+  })}{!products.length && <tr><td className="no-results" colSpan="7">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onLocalFitment(product); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button>{canEdit && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>}{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+}
+function WarehouseStock({ product, warehouseFilter }) {
+  const stock = inventoryWarehouseStock(product.locations, warehouseFilter);
+  if (!stock.length) return <span className="warehouse-stock-empty">—</span>;
+  return <div className="warehouse-stock-list">{stock.map(({ warehouse, quantity, racks }) => {
+    const status = quantity < 0 ? 'qty-backorder' : quantity === 0 ? 'qty-zero' : quantity <= Number(product.reorderPoint || 5) ? 'qty-low' : 'qty-good';
+    const details = racks.map(({ rack, available }) => `${rack === 'BACKORDER' ? 'Backorder' : rack || 'No rack'}: ${available}`).join(' · ');
+    return <span key={warehouse} className={`warehouse-stock-item ${status}`} title={`${warehouse}: ${quantity} ${product.unit || 'PCS'} available · ${details}`}><b>{warehouse}</b> <span>{quantity}</span></span>;
+  })}</div>;
 }
 function Overview({ products, totalSkus, productSummary, activity, orders, report, totalUnits, lowStock, canEdit, canSell, allowZeroStockSales, onInventory, onImport, onAddProduct, onSell, onPacking, onActivity, onSalesHistory, onOpenProduct }) {
   const [warehouse, setWarehouse] = useState('all');
@@ -1175,7 +1237,8 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
   const [customerName, setCustomerName] = useState('Walk-in customer');
   const [packerId, setPackerId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [salePrice, setSalePrice] = useState(Number(product.price || 0));
+  const [salePrice, setSalePrice] = useState(product.price ? String(product.price) : '');
+  const numericPrice = Number(salePrice || 0);
   const [gstIncluded, setGstIncluded] = useState(Boolean(product.priceIncludesGst));
   const [complimentarySale, setComplimentarySale] = useState(false);
   const [updateCatalogPrice, setUpdateCatalogPrice] = useState(false);
@@ -1185,24 +1248,31 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
   useEffect(() => { if (!packerId && packers[0]) setPackerId(packers[0].id); }, [packers, packerId]);
   const available = availableFor(product, warehouse);
   useEffect(() => { api(`/products/${encodeURIComponent(product.id)}/sales-pricing`).then(setPricingHistory).catch(() => setPricingHistory(null)); }, [product.id]);
-  const total = gstTotal(salePrice * Number(quantity || 0), gstIncluded);
-  const taxAmount = gstCharge(salePrice * Number(quantity || 0), gstIncluded);
+  const total = gstTotal(numericPrice * Number(quantity || 0), gstIncluded);
+  const taxAmount = gstCharge(numericPrice * Number(quantity || 0), gstIncluded);
   const unassignedStock = product.locations.filter((location) => !location.warehouse).reduce((sum, location) => sum + Math.max(0, Number(location.qty || 0) - Number(location.reserved || 0)), 0);
   const submit = async (event) => {
-    event.preventDefault(); setError('');
-    if (salePrice === 0 && !complimentarySale) { setError('Check complimentary sale to sell this product for ₹0.'); return; }
+    event.preventDefault(); if (!event.currentTarget.form?.reportValidity()) return; setError('');
+    if (salePrice === '') { setError('Enter a sale price.'); return; }
+    if (numericPrice === 0 && !complimentarySale) { setError('Check complimentary sale to sell this product for ₹0.'); return; }
     setSaving(true);
-    try { await onSave({ warehouse, customer: { name: customerName.trim() }, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: salePrice, gstIncluded, complimentarySale, updateCatalogPrice }], paymentMethod, amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) }); }
+    try { await onSave({ warehouse, customer: { name: customerName.trim() }, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, complimentarySale, updateCatalogPrice }], paymentMethod, amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) }); }
     catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
   };
   return <Modal title="Quick sale" onClose={onClose}>
-    <form className="quick-sale-form" onSubmit={submit}>
-      <div className="quick-sale-product"><span className="quick-sale-icon"><ShoppingCart size={20} /></span><div><strong>{productDisplayName(product)}</strong><small>{product.brand} · {product.sku} · {gstIncluded ? 'GST included' : 'plus 18% GST'}</small></div><b>{fmt(salePrice)}</b></div>
+    <form className="quick-sale-form" onSubmit={(event) => event.preventDefault()} onKeyDown={(event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.target.tagName === 'TEXTAREA') return;
+      event.preventDefault();
+      const fields = [...event.currentTarget.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')].filter(element => element.getClientRects().length);
+      const index = fields.indexOf(event.target);
+      if (index >= 0 && index < fields.length - 1) fields[index + 1].focus();
+    }}>
+      <div className="quick-sale-product"><span className="quick-sale-icon"><ShoppingCart size={20} /></span><div><strong>{productDisplayName(product)}</strong><small>{product.brand} · {product.sku} · {gstIncluded ? 'GST included' : 'plus 18% GST'}</small></div><b>{fmt(numericPrice)}</b></div>
       <label className="field"><span>Customer</span><input autoFocus value={customerName} onChange={(event) => setCustomerName(event.target.value)} required /></label>
-      <label className="field"><span>Sale price per {product.unit || 'PCS'} (₹)</span><input type="number" min="0" step="0.01" value={salePrice} onChange={(event) => { const next = Math.max(0, Number(event.target.value) || 0); setSalePrice(next); if (next > 0) setComplimentarySale(false); }} /></label>
+      <label className="field"><span>Sale price per {product.unit || 'PCS'} (₹)</span><input type="number" min="0" step="0.01" required placeholder="Enter price" value={salePrice} onChange={(event) => { const next = event.target.value; setSalePrice(next); if (Number(next) > 0) setComplimentarySale(false); }} /></label>
       <label className="gst-checkbox-control"><input type="checkbox" checked={gstIncluded} onChange={(event) => setGstIncluded(event.target.checked)} /><span><strong>Price includes 18% GST</strong><small>{gstIncluded ? 'GST is included in the entered sale price.' : '18% GST will be added to the entered sale price.'}</small></span></label>
-      {salePrice === 0 && <label className="gst-checkbox-control"><input type="checkbox" checked={complimentarySale} onChange={(event) => setComplimentarySale(event.target.checked)} /><span><strong>Complimentary sale</strong><small>Required to record a ₹0 sale.</small></span></label>}
+      {numericPrice === 0 && <label className="gst-checkbox-control"><input type="checkbox" checked={complimentarySale} onChange={(event) => setComplimentarySale(event.target.checked)} /><span><strong>Complimentary sale</strong><small>Required to record a ₹0 sale.</small></span></label>}
       
       <PricingHistoryPanel data={pricingHistory} />
       <div className="quick-sale-grid"><label className="field"><span>Warehouse</span><select value={warehouse} onChange={(event) => { const selected = event.target.value; setWarehouse(selected); setPackerId(''); setQuantity(salesRequest ? quantity : Math.min(quantity, availableFor(product, selected) || 1)); if (!salesRequest) onWarehouseChange(selected); }}>{warehouseOptions.map((location) => <option key={location.code} value={location.code} disabled={!salesRequest && !allowZeroStockSales && !stockLocations.some((entry) => entry.warehouse === location.code)}>{location.code} · {location.name} ({availableFor(product, location.code)} available)</option>)}</select></label><label className="field"><span>Quantity ({product.unit || 'PCS'})</span><input type="number" min="1" max={salesRequest || allowZeroStockSales ? undefined : available} value={quantity} onChange={(event) => setQuantity(salesRequest || allowZeroStockSales ? Math.max(1, Number(event.target.value) || 1) : Math.min(available || 1, Math.max(1, Number(event.target.value) || 1)))} /></label></div>
@@ -1212,7 +1282,7 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
       {!salesRequest && !packers.length && !loading && <p className="form-error">No approved packers are assigned to {warehouse}. Ask an admin to approve a packer at this warehouse.</p>}
       {salesRequest ? <p className="order-stock-warning">This request goes to {warehouse} for manager approval. Warehouse stock will not change until it is approved.</p> : available < quantity && (allowZeroStockSales ? <p className="order-stock-warning">{Math.max(0, quantity - available)} {product.unit || 'PCS'} will be recorded as a warehouse backorder.</p> : <p className="form-error">{unassignedStock > 0 ? `${unassignedStock} units have no warehouse assigned. Assign them to a warehouse before selling.` : 'This product does not have enough available stock at the selected warehouse.'}</p>)}
       {error && <p className="form-error">{error}</p>}
-      <footer className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={saving || (!salesRequest && (loading || !packers.length || (!allowZeroStockSales && (available < 1 || quantity > available)) || !packerId)) || (salePrice === 0 && !complimentarySale)}>{saving ? 'Saving…' : salesRequest ? 'Request manager approval' : 'Sell & assign to packer'} <ArrowRight size={15} /></button></footer>
+      <footer className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button type="button" className="button button-primary" onClick={submit} disabled={saving || (!salesRequest && (loading || !packers.length || (!allowZeroStockSales && (available < 1 || quantity > available)) || !packerId)) || (salePrice === '' || (numericPrice === 0 && !complimentarySale))}>{saving ? 'Saving…' : salesRequest ? 'Request manager approval' : 'Sell & assign to packer'} <ArrowRight size={15} /></button></footer>
     </form>
   </Modal>;
 }

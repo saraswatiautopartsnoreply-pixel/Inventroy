@@ -1,0 +1,36 @@
+/* Keep actions close to the warehouse stock column. */
+.inventory-page .table-region .inventory-table col.inventory-col-actions { width: 124px; }
+.inventory-page .table-region .inventory-table col.inventory-col-product { width: 22%; }
+.inventory-page .table-region .inventory-table col.inventory-col-sku { width: 14%; }
+.inventory-page .table-region .inventory-table col.inventory-col-oe { width: 16%; }
+.inventory-page .table-region .inventory-table col.inventory-col-brand { width: 10%; }
+.inventory-page .table-region .inventory-table col.inventory-col-category { width: auto; }
+.inventory-page .table-region .inventory-table col.inventory-col-stock { width: 165px; }
+.inventory-page .table-region .inventory-table thead th:nth-child(n) { width: auto; }
+.inventory-page .table-region .inventory-table td.inventory-actions,
+.inventory-page .table-region .inventory-table th:last-child {
+  padding-left: 4px;
+  padding-right: 4px;
+  text-align: left;
+}
+.inventory-page .table-region .inventory-table .inventory-actions .row-action { margin-right: 2px; }
+.inventory-page .table-region .inventory-table .warehouse-stock-cell { padding-right: 4px; }
+.inventory-page .inventory-table .warehouse-stock-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  line-height: 1.35;
+}
+.inventory-page .inventory-table .warehouse-stock-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+.inventory-page .warehouse-stock-item b { font-size: 10px; }
+.inventory-page .warehouse-stock-empty { color: var(--muted, #778594); }

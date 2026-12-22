@@ -4,8 +4,8 @@ const limits = { sku: 80, make: 120, model: 240, year: 100, chassis: 160, kw: 40
 export function normalizeFitmentRecord(input) {
   const record = Object.fromEntries(fitmentColumns.map((key) => [key, typeof input?.[key] === 'string' ? input[key].trim() : '']));
   record.sku = record.sku.toUpperCase();
-  if (!record.sku || !record.make || !record.model || fitmentColumns.some((key) => record[key].length > limits[key])) {
-    throw new Error('SKU, make and model are required; fields must be within their size limits.');
+  if (!record.sku || !fitmentColumns.slice(1).some((key) => record[key]) || fitmentColumns.some((key) => record[key].length > limits[key])) {
+    throw new Error('Enter a SKU and at least one vehicle field, within the field size limits.');
   }
   return record;
 }
@@ -34,14 +34,14 @@ export class FitmentCsvParser {
       this.rowNumber++;
       if (!this.header) {
         this.header = row.map((value) => value.trim().toLowerCase());
-        if (new Set(this.header).size !== this.header.length || fitmentColumns.some((key) => !this.header.includes(key))) {
-          throw new Error('CSV must contain SKU, Make, Model, Year, Chassis, KW, HP and CCM headers.');
+        if (new Set(this.header).size !== this.header.length || !this.header.includes('sku') || !fitmentColumns.slice(1).some((key) => this.header.includes(key))) {
+          throw new Error('CSV must contain SKU and at least one vehicle field header.');
         }
         return;
       }
       if (row.length !== this.header.length) throw new Error('CSV row ' + this.rowNumber + ' has the wrong number of columns.');
       try {
-        records.push(normalizeFitmentRecord(Object.fromEntries(fitmentColumns.map((key) => [key, row[this.header.indexOf(key)]]))));
+        records.push(normalizeFitmentRecord(Object.fromEntries(fitmentColumns.map((key) => [key, this.header.includes(key) ? row[this.header.indexOf(key)] : '']))));
       } catch (error) { throw new Error('CSV row ' + this.rowNumber + ': ' + error.message); }
     };
     for (const char of chunk) {

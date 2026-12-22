@@ -83,8 +83,8 @@ export function LocalFitmentContent({ api, initialSku = '', canImport = false, c
 
   async function saveChanges() {
     if (!changes.length || saving) return;
-    if (changes.some(({ replacement }) => replacement && (!replacement.make || !replacement.model))) {
-      setError('Make and model are required for each remaining row.');
+    if (changes.some(({ replacement }) => replacement && !fields.some(([key]) => replacement[key]))) {
+      setError('Enter at least one vehicle field for each remaining row.');
       return;
     }
     setSaving(true);

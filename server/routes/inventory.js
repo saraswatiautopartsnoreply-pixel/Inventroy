@@ -1,3 +1,4 @@
+import { findVehicleSkus, vehicleFields } from '../services/vehicle-search.js';
 import { createSkuBatcher } from '../services/sku-batch.js';
 import { LocalFitment } from '../models/LocalFitment.js';
 import { isProductCategoryQuery, searchFitmentProducts } from '../services/fitment-search.js';
@@ -151,6 +152,12 @@ export function registerInventoryRoutes(context) {
   app.get('/api/products/search', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const query = String(request.query.q || '').trim().slice(0, 100);
+      const vehicle = Object.fromEntries(vehicleFields.map(field => [field, String(request.query['vehicle_' + field] || '').trim().slice(0, 100)]));
+      const hasVehicle = Object.values(vehicle).some(Boolean);
+      const productOnly = request.query.mode === 'product' || hasVehicle;
+      if (vehicle.year && !/^(19|20)\d{2}$/.test(vehicle.year)) return response.status(400).json({ error: 'Enter a four-digit vehicle year.' });
+      if (vehicle.engine && !/^\d+(?:\.\d+)?\s*(hp|kw|ccm|cc)?$/i.test(vehicle.engine)) return response.status(400).json({ error: 'Enter engine capacity in cc, or power in HP or kW.' });
+      if (hasVehicle && !['make', 'model', 'chassis'].some(field => /[a-z0-9]/i.test(vehicle[field]))) return response.status(400).json({ error: 'Add a make, model or chassis code to narrow the vehicle search.' });
       const warehouse = String(request.query.warehouse || 'all').toUpperCase();
       const category = String(request.query.category || 'all').trim().slice(0, 100).toUpperCase();
       const carType = String(request.query.carType || 'all').trim().toUpperCase();
@@ -158,16 +165,16 @@ export function registerInventoryRoutes(context) {
       if (!['ALL', 'KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Unknown warehouse.' });
       if (!['ALL', 'IN', 'LOW', 'OUT'].includes(stock)) return response.status(400).json({ error: 'Unknown stock filter.' });
       if (!['ALL', 'DIESEL', 'PETROL', 'EV'].includes(carType)) return response.status(400).json({ error: 'Unknown car type filter.' });
-      if (query.length < 2) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
+      if (query.length < 2 && !hasVehicle) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
       const page = Math.max(1, Math.floor(Number(request.query.page) || 1)); const pageSize = 25;
       const cacheQuery = query.toUpperCase().replace(/\s+/g, ' ');
       const queryTerms = productSearchQueryTerms(query);
-      if (!queryTerms.length) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
+      if (!queryTerms.length && !hasVehicle) return response.json({ items: [], total: 0, query, warehouse: warehouse.toLowerCase(), source: context.dataSource });
       const version = await getProductCacheVersion();
-      const cacheDigest = createHash('sha256').update(`${context.dataSource}|${warehouse}|${category}|${carType}|${stock}|${cacheQuery}|${page}`).digest('hex');
+      const cacheDigest = createHash('sha256').update(`${context.dataSource}|${warehouse}|${category}|${carType}|${stock}|${cacheQuery}|${page}|${productOnly}|${JSON.stringify(vehicle)}`).digest('hex');
       const cacheKey = `stockroom:search:v6:${version}:${cacheDigest}`;
       const result = await cachedJson(cacheKey, cacheTtlSeconds, async () => {
-        if (context.dataSource === 'mongodb' && warehouse === 'ALL' && category === 'ALL' && carType === 'ALL' && stock === 'ALL'
+        if (!productOnly && context.dataSource === 'mongodb' && warehouse === 'ALL' && category === 'ALL' && carType === 'ALL' && stock === 'ALL'
           && /^[a-z0-9./-]+$/i.test(query) && /\d/.test(query) && queryTerms[0].length >= 6) {
           const rows = await batchSku(queryTerms[0]);
           if (rows) return { items: rows.slice((page - 1) * pageSize, page * pageSize).map(normalizeProduct),
@@ -175,7 +182,16 @@ export function registerInventoryRoutes(context) {
         }
         return runInventorySearch(async () => {
           let items; let total;
-          if (context.dataSource === 'mongodb') {
+          if (context.dataSource === 'mongodb' && productOnly) {
+            const skus = hasVehicle ? await findVehicleSkus(LocalFitment, vehicle, version) : null;
+            const fields = ['sku', 'barcode', 'brand', 'name', 'oe', 'category'];
+            const patterns = query.split(/\s+/).filter(Boolean).map(term => flexibleSearchRegex(term)).filter(Boolean);
+            const base = { active: { $ne: false }, ...(skus ? { sku: { $in: skus } } : {}), ...(patterns.length ? { $and: patterns.map(pattern => ({ $or: fields.map(field => ({ [field]: pattern })) })) } : {}) };
+            const indexed = queryTerms.length ? { ...base, searchTerms: { $all: queryTerms.map(term => new RegExp('^' + escapeRegex(term))) } } : base;
+            let [found, count] = await readSearchPage(Product, addInventoryFilters(indexed, { warehouse, category, carType, stock }), page, pageSize);
+            if (!count && queryTerms.length) [found, count] = await readSearchPage(Product, addInventoryFilters(base, { warehouse, category, carType, stock }), page, pageSize);
+            items = found.map(normalizeProduct); total = count;
+          } else if (context.dataSource === 'mongodb') {
             const fields = ['sku', 'barcode', 'brand', 'name', 'oe', 'category', 'vehicleFitment.make', 'vehicleFitment.model'];
             const fitmentMatches = await isProductCategoryQuery(Product, query)
               ? { ids: [], brands: [] } : await searchFitmentProducts(LocalFitment, Product, query, version);

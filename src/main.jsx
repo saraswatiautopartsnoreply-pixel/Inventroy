@@ -11,3 +11,6 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>,
 );
+
+import './vehicle-search.css';
+import './inventory-stock.css';

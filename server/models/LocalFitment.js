@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 
 const localFitmentSchema = new mongoose.Schema({
   sku: { type: String, required: true, maxlength: 80 },
-  make: { type: String, required: true, maxlength: 120 },
-  model: { type: String, required: true, maxlength: 240 },
+  make: { type: String, maxlength: 120, default: '' },
+  model: { type: String, maxlength: 240, default: '' },
   year: { type: String, maxlength: 100, default: '' },
   chassis: { type: String, maxlength: 160, default: '' },
   kw: { type: String, maxlength: 40, default: '' },

@@ -32,17 +32,17 @@ export function parseLocalFitmentCsv(input) {
   if (quoted) throw invalid('CSV has an unclosed quoted field.');
   if (field || row.length || closedQuote) endRow();
   const header = (rows.shift() || []).map((value) => value.trim().toLowerCase());
-  if (new Set(header).size !== header.length || columns.some((column) => !header.includes(column))) {
-    throw invalid('CSV must contain SKU, Make, Model, Year, Chassis, KW, HP and CCM headers.');
+  if (new Set(header).size !== header.length || !header.includes('sku') || !columns.slice(1).some((column) => header.includes(column))) {
+    throw invalid('CSV must contain SKU and at least one vehicle field header.');
   }
   if (!rows.length || rows.length > 5000) throw invalid('CSV must contain between 1 and 5,000 data rows.');
   const seen = new Set();
   return rows.flatMap((values, index) => {
     if (values.length !== header.length) throw invalid(`CSV row ${index + 2} has the wrong number of columns.`);
-    const record = Object.fromEntries(columns.map((column) => [column, values[header.indexOf(column)].trim()]));
+    const record = Object.fromEntries(columns.map((column) => [column, (values[header.indexOf(column)] || '').trim()]));
     record.sku = localFitmentSku(record.sku);
-    if (!record.sku || !record.make || !record.model || columns.some((column) => record[column].length > limits[column])) {
-      throw invalid(`CSV row ${index + 2} needs a SKU, make and model, with fields within their size limits.`);
+    if (!record.sku || !columns.slice(1).some((column) => record[column]) || columns.some((column) => record[column].length > limits[column])) {
+      throw invalid(`CSV row ${index + 2} needs a SKU and at least one vehicle field, within the size limits.`);
     }
     const rowHash = createHash('sha256').update(JSON.stringify(columns.map((column) => record[column]))).digest('hex');
     if (seen.has(rowHash)) return [];

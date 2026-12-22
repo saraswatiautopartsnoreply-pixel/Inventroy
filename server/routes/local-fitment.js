@@ -4,7 +4,7 @@ import { FITMENT_BATCH_SIZE, changeCompactFitments, findCompactFitments, importC
 import { searchFitmentProducts } from '../services/fitment-search.js';
 
 export function registerLocalFitmentRoutes(context) {
-  const { app, requireAuth, requireInquiry, requireAdmin } = context;
+  const { app, requireAuth, requireInquiry, requireAdmin, requireManager, Product } = context;
   app.get('/api/local-fitments/search', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'MongoDB is required for local fitments.' });
@@ -27,6 +27,19 @@ export function registerLocalFitmentRoutes(context) {
       if (!sku || sku.length > 80) return response.status(400).json({ error: 'Enter a valid SKU.' });
       const page = Math.min(100000, Math.max(1, Math.floor(Number(request.query.page) || 1)));
       return response.json(await findCompactFitments(LocalFitment, sku, page));
+    } catch (error) { return next(error); }
+  });
+
+  app.post('/api/products/:id/local-fitments', requireAuth, requireManager, async (request, response, next) => {
+    try {
+      if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'MongoDB is required for local fitments.' });
+      const product = await Product.findById(request.params.id).select('sku').lean();
+      if (!product) return response.status(404).json({ error: 'Product not found.' });
+      const rows = request.body?.rows;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 100) return response.status(400).json({ error: 'Provide 1 to 100 vehicle applications.' });
+      const result = await importCompactFitmentBatch(LocalFitment, rows.map(row => ({ ...row, sku: product.sku })));
+      await context.invalidateSearchCache();
+      return response.json({ ...result, sku: product.sku });
     } catch (error) { return next(error); }
   });
 

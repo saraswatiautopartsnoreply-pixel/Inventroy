@@ -31,7 +31,7 @@ export const matchesFitmentTerms = (terms, values) => {
   return terms.every((term) => tokens.some((token) => token.startsWith(term)));
 };
 let missingCheck;
-async function hasUnindexed(Fitment) {
+export async function hasUnindexed(Fitment) {
   if (!missingCheck || Date.now() - missingCheck.time > 300000) {
     const check = { time: Date.now(), pendingLegacy: true };
     check.promise = Fitment.collection.findOne({ v: { $ne: 2 } }, { projection: { _id: 1 } })

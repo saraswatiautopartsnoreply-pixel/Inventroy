@@ -16,7 +16,7 @@ test('parses CSV with BOM, quoted fields, escaped quotes and duplicate rows', ()
 });
 
 test('rejects incomplete headers, malformed rows and unclosed quotes', () => {
-  assert.throws(() => parseLocalFitmentCsv('SKU,Make\nA,B'));
+  assert.throws(() => parseLocalFitmentCsv('SKU\nA'));
   assert.throws(() => parseLocalFitmentCsv(header + '\nA,B,C'));
   assert.throws(() => parseLocalFitmentCsv(header + '\nA,B,"C'));
   assert.throws(() => parseLocalFitmentCsv(header + '\n,B,C,1,2,3,4,5'));
@@ -33,4 +33,12 @@ test('imports with insert-only upserts keyed by SKU and row hash', async () => {
   assert.deepEqual(operations[0].updateOne.filter, { sku: 'A', rowHash: rows[0].rowHash });
   assert.equal(operations[0].updateOne.update.$setOnInsert.sourceFile, 'source.csv');
   assert.equal(operations[0].updateOne.upsert, true);
+});
+
+test('accepts a single vehicle field with a SKU', () => {
+  const [row] = parseLocalFitmentCsv('SKU,Chassis\nABC,2360');
+  assert.equal(row.chassis, '2360');
+  assert.equal(row.make, '');
+  assert.equal(row.model, '');
+  assert.throws(() => parseLocalFitmentCsv('SKU,Chassis\nABC,'));
 });
