@@ -48,7 +48,7 @@ export function localAssistantPlan(question, previous = null) {
   const q = String(question || '').trim();
   const lower = q.toLowerCase();
   const period = detectPeriod(lower);
-  if (/\b(your name|who are you|what are you|what can you do|help)\b/.test(lower)) return { intent: 'identity', period: 'today', product: '', seller: '' };
+  if (/\b(your name|who are you|what are you|what can you do|tum ho kon|tum ho kaun|tum kaun ho|aap kaun (?:ho|hain)|aap kon (?:ho|hain)|tum kon ho)\b/.test(lower) || /^help[.!?\s]*$/.test(lower)) return { intent: 'identity', period: 'today', product: '', seller: '' };
   const teamActivity = /\b(who(?: is| was|s)? online|last seen|last active|login history|sign.in history|team activity|user activity|session activity|how active)\b/i.test(q)
     || (/\b(active|aktiv|activity)\b/i.test(q) && /\b(system|users?|team|who|kon|kaun|koun|kitna|wakat|waqt|time|everyone|people)\b/i.test(q));
   if (teamActivity) return { intent: 'team_activity', period: period || 'today', product: '', seller: '' };

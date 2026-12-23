@@ -61,7 +61,7 @@ export function registerFitmentRoutes(context) {
       const langSearchKey = String(process.env.LANGSEARCH_API_KEY || '').trim();
       const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
       if (!langSearchKey || !geminiApiKey) {
-        return response.status(503).json({ error: 'AI fitment search is not configured. Add LANGSEARCH_API_KEY and GEMINI_API_KEY to the API server environment, then restart it.' });
+        return response.status(503).json({ error: 'Saraswati AI fitment search is not configured. Ask an administrator to check the server AI settings.' });
       }
   
       const product = await loadResearchProduct(request.params.id);
@@ -162,11 +162,11 @@ export function registerFitmentRoutes(context) {
         }),
         signal: AbortSignal.timeout(30_000),
       }).catch(() => null);
-      if (!modelResponse) return response.status(502).json({ error: 'Gemini could not complete this lookup. Please retry this OE number.' });
+      if (!modelResponse) return response.status(502).json({ error: 'Saraswati AI could not complete this lookup. Please retry this OE number.' });
       if (!modelResponse.ok) {
-        const message = modelResponse.status === 401 || modelResponse.status === 403 ? 'Gemini rejected its API key or project access. Check GEMINI_API_KEY and the selected model.'
-          : modelResponse.status === 429 ? 'Gemini free-tier quota is currently exhausted. Try again after its quota reset.'
-            : `Gemini returned HTTP ${modelResponse.status}.`;
+        const message = modelResponse.status === 401 || modelResponse.status === 403 ? 'Saraswati AI could not access its AI service. Ask an administrator to check the AI settings.'
+          : modelResponse.status === 429 ? 'Saraswati AI has reached its current usage limit. Try again after the quota resets.'
+            : `Saraswati AI returned HTTP ${modelResponse.status}.`;
         return response.status(modelResponse.status === 429 ? 429 : 502).json({ error: message });
       }
       const modelPayload = await modelResponse.json().catch(() => null);
@@ -380,10 +380,10 @@ export function registerFitmentRoutes(context) {
             }
           } else {
             vehicle.decodeAiHttpStatus = modelResponse.status;
-            vehicle.decodeNotice = `Gemini grounded VIN search was unavailable (HTTP ${modelResponse.status}); any remaining NHTSA details are shown as unverified fallback.`;
+            vehicle.decodeNotice = `Saraswati AI VIN search was unavailable (HTTP ${modelResponse.status}); any remaining NHTSA details are shown as unverified fallback.`;
           }
         } catch (error) {
-          vehicle.decodeAiIssue = String(error?.message || 'Gemini web search failed').slice(0, 180);
+          vehicle.decodeAiIssue = String(error?.message || 'Saraswati AI web search failed').replace(/\bgemini\b/gi, 'Saraswati AI').slice(0, 180);
         }
       }
       if (!aiDecodeSucceeded) {
@@ -396,7 +396,7 @@ export function registerFitmentRoutes(context) {
             : 'AI web search could not verify this VIN. Any NHTSA fields shown are unverified fallback data; check the VIN characters and consult the manufacturer catalogue.');
         } else {
           vehicle.decodeStatus = 'NHTSA fallback · not AI-verified';
-          vehicle.decodeNotice = 'AI VIN decoding is not configured or its source search was unavailable. NHTSA values are shown only as unverified fallback; configure LANGSEARCH_API_KEY and GEMINI_API_KEY for AI cross-checking.';
+          vehicle.decodeNotice = 'Saraswati AI VIN decoding is not configured or its source search was unavailable. NHTSA values are shown only as unverified fallback. Ask an administrator to check the AI settings.';
         }
       }
       }
@@ -598,7 +598,7 @@ export function registerFitmentRoutes(context) {
           const status = webGroups.find((group) => group.status)?.status;
           researchNotice = status === 429 ? 'The web search service is rate-limited right now. Try again later; your decoded vehicle and inventory matches are still available.' : 'AI web research could not retrieve sources. Your VIN decode and inventory matches are still available.';
         } else if (!geminiApiKey) {
-          researchNotice = 'Web sources were found, but AI analysis is not configured. Add GEMINI_API_KEY on the API server to identify sourced part recommendations.';
+          researchNotice = 'Web sources were found, but Saraswati AI analysis is not configured. Ask an administrator to check the server AI settings.';
         } else {
           const model = String(process.env.GEMINI_FITMENT_MODEL || 'gemini-3.5-flash-lite').trim();
           const prompt = [

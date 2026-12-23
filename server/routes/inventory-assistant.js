@@ -174,7 +174,7 @@ export function registerInventoryAssistantRoutes(context) {
   async function executePlan(plan, request) {
     const reply = body => ({ ...body, plan });
   if (plan.intent === 'team_activity') return await teamActivity(plan, request);
-  if (plan.intent === 'identity') return reply({ answer: 'I’m the Inventory Assistant. I can report sales, products sold, top salespeople, demand and orders waiting for packing. Ask me a follow-up to refine a report.', rows: [] });
+  if (plan.intent === 'identity') return reply({ answer: 'I’m Saraswati AI, your Inventory Assistant. I can report sales, products sold, top salespeople, demand and orders waiting for packing. Ask me a follow-up to refine a report.', rows: [] });
   if (plan.intent === 'unsupported') return reply({ answer: 'I can help with sales, products sold, top salespeople and packing. Try “Show products Vinod Sir sold in the last 3 months.”', rows: [] });
   if (plan.intent === 'sellers' && !['Admin', 'Store Manager'].includes(request.user.role)) {
     throw reportError('Salesperson rankings are available to admins and store managers.', 403);
@@ -276,8 +276,8 @@ export function registerInventoryAssistantRoutes(context) {
       const previous = supplied && typeof supplied === 'object' ? validateAssistantPlan(supplied, [supplied.product || '', supplied.seller || ''].join(' ')) : null;
       // Exact transaction questions can be answered from records without spending Gemini quota.
       const direct = validateAssistantPlan(localAssistantPlan(question, previous), question, previous);
-      if (direct?.intent === 'team_activity' || (direct && ['last_sale', 'transactions'].includes(direct.intent) && direct.product)) {
-        return response.json({ ...await executePlan(direct, request), source: 'records' });
+      if (direct?.intent === 'identity' || direct?.intent === 'team_activity' || (direct && ['last_sale', 'transactions'].includes(direct.intent) && direct.product)) {
+        return response.json({ ...await executePlan(direct, request), source: direct.intent === 'identity' ? 'local' : 'records' });
       }
       const agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
       if (!agent.unavailable) {
@@ -298,7 +298,7 @@ export function registerInventoryAssistantRoutes(context) {
         && /\b(names?|list|directory|all|who are)\b/i.test(question) && !/\b(highest|top|most|sales this|sales last|sold)\b/i.test(question);
       if (directory) return response.json({ ...await listSalespeople(request), source: 'local' });
       const plan = validateAssistantPlan(localAssistantPlan(question, previous), question, previous);
-      if (!plan || plan.intent === 'unsupported') return response.json({ answer: 'Gemini is unavailable. Try a sales, demand or packing report again shortly.', rows: [], source: 'local' });
+      if (!plan || plan.intent === 'unsupported') return response.json({ answer: 'Saraswati AI is temporarily unavailable. Try a sales, demand or packing report again shortly.', rows: [], source: 'local' });
       return response.json({ ...await executePlan(plan, request), source: 'local' });
     } catch (error) {
       if (error.assistantStatus) return response.status(error.assistantStatus).json({ error: error.message });

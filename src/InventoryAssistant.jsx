@@ -60,7 +60,7 @@ export function InventoryAssistant({ api, user }) {
         {!messages.length && <div className="assistant-welcome"><span className="assistant-welcome-icon"><Bot size={23} /></span><strong>How can I help?</strong><span>Choose a question or type your own.</span><div className="assistant-suggestions">{suggestions.map(({ label, question: prompt, icon: Icon }) => <button key={label} type="button" onClick={() => ask(prompt)}><Icon size={17} /><span>{label}</span></button>)}</div></div>}
         {messages.map((message, index) => <div className={`assistant-message ${message.role}`} key={index}>
           <div className="assistant-message-icon">{message.role === 'user' ? <UserRound size={16} /> : <Bot size={16} />}</div>
-          <div className="assistant-bubble"><strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>{message.source && <small className="assistant-source"> · {message.source === 'gemini' ? 'Gemini' : message.source === 'records' ? 'Inventory records' : 'Local fallback'}</small>}<p>{message.text || message.answer}</p>
+          <div className="assistant-bubble"><strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>{message.source && <small className="assistant-source"> · {message.source === 'records' ? 'Inventory records' : 'Saraswati AI'}</small>}<p>{message.text || message.answer}</p>
             {message.reports?.map((report, index) => <div key={index}><p>{report.answer}</p><div className="assistant-results">{report.rows?.map((row, i) => <div key={i}><span><b>{row.label}</b><small>{row.detail}</small></span><strong>{row.value}</strong></div>)}</div>{report.note && <small>{report.note}</small>}</div>)}
             {!!message.rows?.length && <div className="assistant-results">{message.rows.map((row, i) => <div key={i}><span><b>{row.label}</b><small>{row.detail}</small></span><strong>{row.value}</strong></div>)}</div>}
             {message.note && <small>{message.note}</small>}
@@ -84,7 +84,7 @@ export function InventoryAssistant({ api, user }) {
           </select></label>
           <span className={voice.listening || voice.voiceError || !voice.available ? 'assistant-voice-status' : 'assistant-voice-hint'} role="status">{voice.listening ? 'Listening… Review before sending.' : voice.voiceError || (!voice.available ? (voice.secure ? 'Voice input is unavailable in this browser.' : 'Voice input requires HTTPS or localhost.') : 'Tap the microphone to speak.')}</span>
         </div>
-        <details className="assistant-privacy"><summary>Privacy</summary><p>Voice recognition may send audio to your browser’s speech service. Gemini can receive questions, recent chat and authorized report results. Access follows your role.</p></details>
+        <details className="assistant-privacy"><summary>Privacy</summary><p>Voice recognition may send audio to your browser’s speech service. Saraswati AI uses an external AI service that can receive questions, recent chat and authorized report results. Access follows your role.</p></details>
         </div>
       </form>
     </div>

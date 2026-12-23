@@ -31,6 +31,7 @@ test('rejects unsupported tool parameters and handles API failure', async () => 
 
 test('cleans Markdown markers in plain-text chat answers', () => {
   assert.equal(cleanAgentAnswer('* **SO-123** — `KG`\n- [Order](https://example.com)'), 'SO-123 — KG\nOrder');
+  assert.equal(cleanAgentAnswer('Gemini is unavailable.'), 'Saraswati AI is unavailable.');
 });
 
 test('local directory fallback respects admin access and includes people with no sales', async () => {

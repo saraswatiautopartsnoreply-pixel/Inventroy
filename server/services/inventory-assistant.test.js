@@ -64,6 +64,7 @@ test('understands the reported follow-ups, names and longer periods', async () =
   assert.equal(sales.product, 'air filters');
   assert.equal(sales.period, '90d');
   assert.equal(localAssistantPlan('tell me your name').intent, 'identity');
+  assert.equal(localAssistantPlan('tum ho kon').intent, 'identity');
   const follow = localAssistantPlan('what about last month', items);
   assert.equal(follow.seller, 'Vinod Sir');
   assert.equal(follow.period, '30d');
