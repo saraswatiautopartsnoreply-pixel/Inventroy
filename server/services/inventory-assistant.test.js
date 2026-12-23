@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assistantScope, assistantTextRegex, assistantWindow, localAssistantPlan, planAssistantQuestion, validateAssistantPlan } from './inventory-assistant.js';
-import { assistantSalesPipeline, formatTransactions, registerInventoryAssistantRoutes } from '../routes/inventory-assistant.js';
+import { assistantPackerPipeline, assistantSalesPipeline, formatTransactions, registerInventoryAssistantRoutes } from '../routes/inventory-assistant.js';
 
 test('uses India calendar days for today and yesterday', () => {
   const now = Date.parse('2026-12-23T08:00:00Z');
@@ -129,4 +129,40 @@ test('transaction lookup respects salesperson scope and uses the latest matching
   const result = await handler({ user: { role: 'Sales Person', id: 's1' }, body: { question: '0-N5524 last time kisne sell kiya tha' } }, response, error => { throw error; });
   assert.equal(result.source, 'records');
   assert.match(result.rows[0].detail, /Sold by Vinod.*Packed by Amit/);
+});
+
+test('recognizes packing history in Hinglish and preserves the requested period', () => {
+  assert.deepEqual(localAssistantPlan('mujhe sabhi packers ka data do kisne kiya pack kiya tha last 60 days m'),
+    { intent: 'packers', period: '60d', product: '', seller: '' });
+  assert.equal(localAssistantPlan('packer ka data dena').intent, 'packers');
+  assert.equal(localAssistantPlan('Who packed orders in the last 60 days?').intent, 'packers');
+  assert.equal(localAssistantPlan('Which orders are waiting for packing?').intent, 'unpacked');
+  assert.equal(localAssistantPlan('who packed 0-N5524').intent, 'last_sale');
+  const match = assistantPackerPipeline({ warehouse: 'KG' }, assistantWindow('60d'))[0].$match;
+  assert.equal(match.type, 'order_packed');
+  assert.equal(match.warehouse, 'KG');
+  assert.ok(match.occurredAt.$gte);
+});
+
+test('packer report uses packing events and respects warehouse permissions', async () => {
+  let handler;
+  const now = new Date();
+  const event = { type: 'order_packed', actorId: 'p1', actorName: 'Amit', warehouse: 'KG', orderNumber: 'SO-1',
+    occurredAt: now, items: [{ sku: 'ABC', quantity: 2 }] };
+  registerInventoryAssistantRoutes({ app: { post: (_path, ...handlers) => { handler = handlers.at(-1); } },
+    requireAuth() {}, rateLimit: () => () => {}, dataSource: 'demo',
+    demoUserStore: [{ id: 'p3', name: 'Neha', role: 'Packer', warehouse: 'KG' }],
+    demoActivityEvents: [event, { ...event, actorId: 'p2', actorName: 'Other', warehouse: 'BG' },
+      { ...event, type: 'sale_created', actorName: 'Seller' }] });
+  const response = () => ({ statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(body) { return body; } });
+  const question = 'mujhe sabhi packers ka data do kisne kiya pack kiya tha last 60 days m';
+  const result = await handler({ user: { role: 'Store Manager', warehouse: 'KG' }, body: { question } }, response(), error => { throw error; });
+  assert.equal(result.plan.period, '60d');
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[0].label, 'Amit');
+  assert.match(result.rows[0].detail, /2 units.*SO-1.*ABC/);
+  assert.equal(result.rows[1].value, '0 orders');
+  const denied = response();
+  await handler({ user: { role: 'Sales Person' }, body: { question } }, denied, error => { throw error; });
+  assert.equal(denied.statusCode, 403);
 });

@@ -79,6 +79,39 @@ export function assistantSalesPipeline(plan, scope, period, categorySkus = []) {
   return [...pipeline, { $group: { _id: null, orders: { $sum: 1 }, total: { $sum: '$total' }, units: { $sum: { $sum: '$items.quantity' } } } }];
 }
 
+export function assistantPackerPipeline(scope, period) {
+  return [
+    { $match: { type: 'order_packed', ...scope, ...(period ? { occurredAt: period } : {}) } },
+    { $sort: { occurredAt: -1 } },
+    { $group: {
+      _id: '$actorId', name: { $first: '$actorName' }, orders: { $sum: 1 },
+      units: { $sum: { $sum: '$items.quantity' } }, lastPacked: { $first: '$occurredAt' },
+      lastOrder: { $first: '$orderNumber' }, warehouse: { $first: '$warehouse' },
+      items: { $first: { $slice: ['$items', 3] } },
+    } },
+    { $sort: { orders: -1, _id: 1 } }, { $limit: 51 },
+  ];
+}
+
+export function formatPackers(rows, plan, user) {
+  const when = periodLabel[plan.period] || 'the last ' + Number.parseInt(plan.period, 10) + ' days';
+  const scope = user.role === 'Admin' ? 'all warehouses' : user.warehouse;
+  return {
+    answer: rows.length ? 'Packing activity for ' + when + ' in ' + scope + '.' : 'No recorded packing events for ' + when + ' in ' + scope + '.',
+    rows: rows.slice(0, 50).map(row => {
+      if (!row.orders) return { label: row.name || 'Unknown packer', value: '0 orders', detail: 'No recorded packing events in this period.' };
+      const date = row.lastPacked ? new Date(row.lastPacked) : null;
+      const last = date && !Number.isNaN(+date) ? date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : 'Time not recorded';
+      const items = (row.items || []).map(item => (item.sku || item.name || 'Item') + ' × ' + item.quantity).join(', ');
+      return { label: row.name || 'Unknown packer', value: number(row.orders) + ' orders',
+        detail: number(row.units) + ' units · Last packed ' + last + ' · ' + (row.lastOrder || 'Order not recorded')
+          + (row.warehouse ? ' · ' + row.warehouse : '') + (items ? ' · ' + items : '') };
+    }),
+    note: 'Counts use recorded packing events. Each row shows the most recently packed order in the period. Packer accounts with no recorded events are included.'
+      + (rows.length > 50 ? ' Showing up to 50 packers, ordered by recorded orders.' : ''),
+  };
+}
+
 function formatSales(plan, rows, user) {
   const when = periodLabel[plan.period] || `the last ${Number.parseInt(plan.period, 10)} days`;
   const scope = user.role === 'Admin' ? 'all warehouses' : user.role === 'Store Manager' ? user.warehouse : 'your sales';
@@ -174,6 +207,47 @@ export function registerInventoryAssistantRoutes(context) {
   async function executePlan(plan, request) {
     const reply = body => ({ ...body, plan });
   if (plan.intent === 'team_activity') return await teamActivity(plan, request);
+  if (plan.intent === 'packers') {
+    if (!['Admin', 'Store Manager'].includes(request.user.role) || (request.user.role === 'Store Manager' && !request.user.warehouse)) {
+      throw reportError('Packer reports are available to admins and store managers.', 403);
+    }
+    const scope = request.user.role === 'Admin' ? {} : { warehouse: request.user.warehouse };
+    const period = assistantWindow(plan.period);
+    let rows;
+    let packerAccounts;
+    if (context.dataSource === 'mongodb') {
+      [rows, packerAccounts] = await Promise.all([
+        ActivityEvent.aggregate(assistantPackerPipeline(scope, period)).option({ maxTimeMS: 5000 }),
+        context.User.find({ role: 'Packer', ...(scope.warehouse ? { warehouse: scope.warehouse } : {}) })
+          .select('name').sort({ name: 1 }).limit(51).maxTimeMS(5000).lean(),
+      ]);
+    } else {
+      const groups = new Map();
+      const events = (context.demoActivityEvents || []).filter(event => event.type === 'order_packed'
+        && (!scope.warehouse || event.warehouse === scope.warehouse)
+        && (!period || +new Date(event.occurredAt) >= +period.$gte && +new Date(event.occurredAt) <= +(period.$lte || period.$lt)))
+        .sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt));
+      for (const event of events) {
+        const row = groups.get(event.actorId) || { _id: event.actorId, name: event.actorName, orders: 0, units: 0,
+          lastPacked: event.occurredAt, lastOrder: event.orderNumber, warehouse: event.warehouse, items: (event.items || []).slice(0, 3) };
+        row.orders++;
+        row.units += (event.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        groups.set(event.actorId, row);
+      }
+      rows = [...groups.values()].sort((a, b) => b.orders - a.orders || String(a._id).localeCompare(String(b._id))).slice(0, 51);
+      packerAccounts = (context.demoUserStore || []).filter(user => user.role === 'Packer' && (!scope.warehouse || user.warehouse === scope.warehouse))
+        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 51);
+    }
+    // A truncated event ranking cannot establish that an account has zero events.
+    if (rows.length < 51) {
+      const recordedIds = new Set(rows.map(row => String(row._id)));
+      for (const account of packerAccounts) {
+        const id = String(account._id || account.id);
+        if (!recordedIds.has(id)) rows.push({ _id: id, name: account.name, orders: 0, units: 0 });
+      }
+    }
+    return reply(formatPackers(rows, plan, request.user));
+  }
   if (plan.intent === 'identity') return reply({ answer: 'I’m Saraswati AI, your Inventory Assistant. I can report sales, products sold, top salespeople, demand and orders waiting for packing. Ask me a follow-up to refine a report.', rows: [] });
   if (plan.intent === 'unsupported') return reply({ answer: 'I can help with sales, products sold, top salespeople and packing. Try “Show products Vinod Sir sold in the last 3 months.”', rows: [] });
   if (plan.intent === 'sellers' && !['Admin', 'Store Manager'].includes(request.user.role)) {
@@ -276,7 +350,7 @@ export function registerInventoryAssistantRoutes(context) {
       const previous = supplied && typeof supplied === 'object' ? validateAssistantPlan(supplied, [supplied.product || '', supplied.seller || ''].join(' ')) : null;
       // Exact transaction questions can be answered from records without spending Gemini quota.
       const direct = validateAssistantPlan(localAssistantPlan(question, previous), question, previous);
-      if (direct?.intent === 'identity' || direct?.intent === 'team_activity' || (direct && ['last_sale', 'transactions'].includes(direct.intent) && direct.product)) {
+      if (direct?.intent === 'identity' || direct?.intent === 'team_activity' || direct?.intent === 'packers' || (direct && ['last_sale', 'transactions'].includes(direct.intent) && direct.product)) {
         return response.json({ ...await executePlan(direct, request), source: direct.intent === 'identity' ? 'local' : 'records' });
       }
       const agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });

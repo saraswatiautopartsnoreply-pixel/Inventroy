@@ -1,5 +1,5 @@
 const calls = [];
-const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'last_sale', 'transactions', 'team_activity'];
+const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity'];
 const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
 
 export function cleanAgentAnswer(value) {
@@ -12,7 +12,7 @@ export const inventoryAgentTools = [{
   functionDeclarations: [
     {
       name: 'inventory_report',
-      description: 'Read an authorized inventory report. Sales gives totals, items lists sold products, demand ranks products by units, sellers ranks salespeople by value, unpacked lists orders awaiting packing. Use last_sale for the latest transaction with unit price, seller and packer, or transactions for individual sale history. Provide the product SKU for these questions. Use team_activity for admin questions about who was online, last seen or how much each user used the system. Use all for available history, today for India calendar day, and 90d for three months. Understand Hindi and Hinglish questions. Never infer missing data.',
+      description: 'Read an authorized inventory report. Sales gives totals, items lists sold products, demand ranks products by units, sellers ranks salespeople by value, unpacked lists orders awaiting packing. Use packers for who packed orders, packing counts and latest packed orders by packer, including Hinglish questions about kisne pack kiya. Use last_sale for the latest transaction with unit price, seller and packer, or transactions for individual sale history. Provide the product SKU for these questions. Use team_activity for admin questions about who was online, last seen or how much each user used the system. Use all for available history, today for India calendar day, and 90d for three months. Understand Hindi and Hinglish questions. Never infer missing data.',
       parameters: { type: 'OBJECT', properties: {
         intent: { type: 'STRING', enum: intents }, period: { type: 'STRING', enum: periods },
         product: { type: 'STRING', description: 'Product name, category or SKU, or empty.' },

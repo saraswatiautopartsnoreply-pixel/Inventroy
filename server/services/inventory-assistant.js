@@ -1,6 +1,6 @@
 const DAY = 86_400_000;
 const IST = 330 * 60_000;
-const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'last_sale', 'transactions', 'team_activity', 'identity', 'unsupported'];
+const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity', 'identity', 'unsupported'];
 const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
 const compact = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -27,13 +27,18 @@ export function validateAssistantPlan(plan, question, previous = null) {
   const seller = String(plan.seller || '').trim().slice(0, 80);
   const source = compact(question) + (previous ? compact(previous.product) + compact(previous.seller) : '');
   if ([product, seller].some(value => value && (compact(value).length < 2 || !source.includes(compact(value))))) return null;
-  if (plan.period === 'all' && !['unpacked', 'items', 'sales', 'sellers', 'demand', 'last_sale', 'transactions', 'team_activity'].includes(plan.intent)) return null;
+  if (plan.period === 'all' && !['unpacked', 'items', 'sales', 'sellers', 'packers', 'demand', 'last_sale', 'transactions', 'team_activity'].includes(plan.intent)) return null;
   return { intent: plan.intent, period: plan.period, product, seller };
 }
 
 function detectPeriod(q) {
   if (/yesterday|\bkal\b/.test(q)) return 'yesterday';
   if (/\btoday\b|\baaj\b/.test(q)) return 'today';
+  const days = q.match(/\b(\d+)\s*(?:days?|din)\b/);
+  if (days) {
+    const period = Number(days[1]) + 'd';
+    if (periods.includes(period)) return period;
+  }
   const months = q.match(/\b(?:last|past|previous)?\s*(\d+)\s*months?\b/);
   if (months) return Number(months[1]) > 7 ? 'all' : `${Math.max(1, Number(months[1])) * 30}d`;
   if (/six months|half.year|6\s*months/.test(q)) return '180d';
@@ -52,6 +57,11 @@ export function localAssistantPlan(question, previous = null) {
   const teamActivity = /\b(who(?: is| was|s)? online|last seen|last active|login history|sign.in history|team activity|user activity|session activity|how active)\b/i.test(q)
     || (/\b(active|aktiv|activity)\b/i.test(q) && /\b(system|users?|team|who|kon|kaun|koun|kitna|wakat|waqt|time|everyone|people)\b/i.test(q));
   if (teamActivity) return { intent: 'team_activity', period: period || 'today', product: '', seller: '' };
+  const packingReport = /\bpackers?\b/i.test(q)
+    || (/\b(who packed|kisne (?:kiya )?pack|kisne .*pack kiya)\b/i.test(q) && /\b(orders?|sabhi|sab|all|days?|din|months?)\b/i.test(q));
+  if (packingReport && !/\b(waiting|pending|unpacked|not packed|pack nahi)\b/i.test(q)) {
+    return { intent: 'packers', period: period || (previous?.intent === 'packers' ? previous.period : 'all'), product: '', seller: '' };
+  }
   // Recognize transaction questions before general sales and packing queries.
   const transaction = /\b(kisne|kisnay|kisnehi|who (?:sold|packed)|who (?:was|is) (?:the )?(?:seller|packer)|last (?:sale|sold|time)|latest (?:sale|price)|selling price|sale price|sell price|kitne (?:me|mein|ka)|kitni (?:price|ki)|pack kiya|sell kiya|becha|bechi)\b/i.test(q);
   if (transaction && !/\b(most|highest|top|best)\b/i.test(q)) {
