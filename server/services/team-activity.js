@@ -55,7 +55,7 @@ function time(value) {
   return Number.isNaN(+date) ? 'Time not recorded' : date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function formatTeamActivity(users, sessions, events, periodLabel, truncated = false) {
+export function formatTeamActivity(users, sessions, events, periodLabel, truncated = false, hindi = false) {
   const sessionMap = new Map(sessions.map(row => [String(row._id), row]));
   const eventMap = new Map(events.map(row => [String(row._id), row]));
   const rows = users.map(user => {
@@ -63,6 +63,17 @@ export function formatTeamActivity(users, sessions, events, periodLabel, truncat
     const session = sessionMap.get(id) || {};
     const event = eventMap.get(id) || {};
     const online = user.active !== false && user.approved !== false && Boolean(session.online);
+    if (hindi) {
+      const roles = { Admin: 'एडमिन', 'Store Manager': 'स्टोर मैनेजर', 'Sales Person': 'सेल्सपर्सन', Packer: 'पैकर' };
+      return { label: user.name || 'अज्ञात उपयोगकर्ता',
+        value: online ? 'अभी ऑनलाइन' : user.active === false ? 'खाता निष्क्रिय' : user.approved === false ? 'स्वीकृति लंबित' : 'ऑफ़लाइन',
+        detail: [roles[user.role] || user.role, user.warehouse,
+          session.lastSeen ? 'आखिरी बार ' + time(session.lastSeen) : 'कोई सत्र दर्ज नहीं',
+          session.firstLogin ? 'पहला लॉगिन ' + time(session.firstLogin) : '',
+          session.lastEnd ? 'आखिरी सत्र समाप्त ' + time(session.lastEnd) : '',
+          'लॉगिन अवधि लगभग ' + duration(session.seconds), (session.sessions || 0) + ' सत्र',
+          (event.sales || 0) + ' बिक्री', (event.packed || 0) + ' पैकिंग', (event.searches || 0) + ' खोज'].filter(Boolean).join(' · ') };
+    }
     return { label: user.name || 'Unknown user', value: online ? 'Online now' : user.active === false ? 'Account inactive' : user.approved === false ? 'Pending approval' : 'Offline',
       detail: [user.role, user.warehouse, session.lastSeen ? 'Last seen ' + time(session.lastSeen) : 'No session recorded',
         session.firstLogin ? 'First sign-in ' + time(session.firstLogin) : '',
@@ -70,6 +81,13 @@ export function formatTeamActivity(users, sessions, events, periodLabel, truncat
         'Signed in ~' + duration(session.seconds), (session.sessions || 0) + ' sessions',
         (event.sales || 0) + ' sales', (event.packed || 0) + ' packed', (event.searches || 0) + ' searches'].filter(Boolean).join(' · ') };
   });
+  if (hindi) {
+    const labels = { today: 'आज', yesterday: 'कल', 'all available history': 'उपलब्ध पूरे इतिहास' };
+    const when = labels[periodLabel] || periodLabel.replace(/the last (\d+) days/, 'पिछले $1 दिनों');
+    return { answer: when + ' की टीम गतिविधि। अभी ' + rows.filter(row => row.value === 'अभी ऑनलाइन').length + ' उपयोगकर्ता ऑनलाइन हैं।',
+      rows, note: 'समय भारतीय मानक समय में है। लॉगिन अवधि अनुमानित है और इसमें निष्क्रिय समय भी शामिल है। खोजों की गिनती दिन के अनुसार है।'
+        + (truncated ? ' पहले 500 सदस्य दिखाए गए हैं।' : '') };
+  }
   return { answer: 'Team activity for ' + periodLabel + '. ' + rows.filter(row => row.value === 'Online now').length + ' online now.',
     rows, note: 'Times are India time. Signed-in duration is estimated from session records and includes idle time. Search counts are grouped by day.'
       + (truncated ? ' Showing the first 500 team members.' : '') };

@@ -144,6 +144,45 @@ test('recognizes packing history in Hinglish and preserves the requested period'
   assert.ok(match.occurredAt.$gte);
 });
 
+test('resolves named Hindi questions, pronouns and language follow-ups', () => {
+  const profile = localAssistantPlan('Vivek Azad hai kon hindi m baato');
+  assert.deepEqual(profile, { intent: 'person', period: 'all', product: '', seller: 'Vivek Azad' });
+  const history = localAssistantPlan('Vivek Azad ki histroy do');
+  assert.equal(history.intent, 'seller_history');
+  assert.equal(history.seller, 'Vivek Azad');
+  assert.equal(localAssistantPlan('usne kya sell kiya wo bhi baato', history).seller, 'Vivek Azad');
+  assert.equal(localAssistantPlan('Abhishek ka sales recode do').intent, 'seller_history');
+  assert.deepEqual(localAssistantPlan('mujhe sara data do hindi m', history), history);
+  assert.equal(localAssistantPlan('tum ko hu').intent, 'identity');
+  assert.equal(localAssistantPlan('mujhe baato kon kab online tha').period, 'all');
+});
+
+test('named history returns matching orders and respects warehouse access', async () => {
+  let handler;
+  const now = new Date();
+  registerInventoryAssistantRoutes({ app: { post: (_path, ...handlers) => { handler = handlers.at(-1); } },
+    requireAuth() {}, rateLimit: () => () => {}, dataSource: 'demo',
+    demoActivityEvents: [
+      { type: 'sale_created', actorName: 'Vivek Azad', warehouse: 'KG', orderNumber: 'SO-1', occurredAt: now, total: 118,
+        items: [{ sku: 'ABC', name: 'Filter', quantity: 1 }] },
+      { type: 'sale_created', actorName: 'Vivek Azad', warehouse: 'BG', orderNumber: 'SO-2', occurredAt: now, total: 200, items: [] },
+    ] });
+  const response = () => ({ statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(body) { return body; } });
+  const original = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const result = await handler({ user: { role: 'Store Manager', warehouse: 'KG' }, body: { question: 'Vivek Azad ki histroy do' } }, response(), error => { throw error; });
+    assert.equal(result.rows.length, 1);
+    assert.equal(result.rows[0].label, 'SO-1');
+    assert.match(result.rows[0].detail, /ABC/);
+    const denied = response();
+    await handler({ user: { role: 'Sales Person', name: 'Other', id: 's2' }, body: { question: 'Vivek Azad ki histroy do' } }, denied, error => { throw error; });
+    assert.equal(denied.statusCode, 403);
+  } finally {
+    if (original === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = original;
+  }
+});
+
 test('packer report uses packing events and respects warehouse permissions', async () => {
   let handler;
   const now = new Date();

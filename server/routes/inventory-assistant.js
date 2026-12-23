@@ -1,5 +1,5 @@
-import { assistantScope, assistantTextRegex, assistantWindow, localAssistantPlan, validateAssistantPlan } from '../services/inventory-assistant.js';
-import { cleanAgentAnswer, runInventoryAgent, validateAgentReport } from '../services/inventory-gemini-agent.js';
+import { assistantScope, assistantTextRegex, assistantWindow, isLanguageFollowup, localAssistantPlan, validateAssistantPlan } from '../services/inventory-assistant.js';
+import { cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport, wantsHindi } from '../services/inventory-gemini-agent.js';
 import { productSearchQueryTerms } from '../utils/productSearch.js';
 import { formatTeamActivity, summarizeDemoTeam, teamActivityWindow, teamEventPipeline, teamSessionPipeline } from '../services/team-activity.js';
 
@@ -42,6 +42,31 @@ export function formatTransactions(events, orders, packedEvents, plan) {
 
 function isPartNumber(value) {
   return /^[a-z0-9./-]+$/i.test(value) && /\d/.test(value);
+}
+
+function hindiReport(report, plan) {
+  if (plan.intent === 'identity') return { ...report, answer: 'मैं Saraswati AI हूँ। मैं बिक्री, उत्पादों, स्टॉक और पैकिंग की जानकारी समझने में आपकी मदद कर सकती हूँ। आप किसी व्यक्ति या उत्पाद के बारे में भी पूछ सकते हैं।' };
+  if (plan.intent === 'person') {
+    const roles = { Admin: 'एडमिन', 'Store Manager': 'स्टोर मैनेजर', 'Sales Person': 'सेल्सपर्सन', Packer: 'पैकर' };
+    return { ...report, answer: report.rows.length ? plan.seller + ' की टीम प्रोफ़ाइल नीचे है।' : plan.seller + ' की प्रोफ़ाइल नहीं मिली।',
+      rows: report.rows.map(row => ({ ...row, detail: row.detail.split(' · ').map(part => roles[part] || part).join(' · '),
+        value: ({ 'Active account': 'खाता सक्रिय', 'Account inactive': 'खाता निष्क्रिय', 'Pending approval': 'स्वीकृति लंबित' })[row.value] || row.value })),
+      note: report.rows.length > 1 ? 'एक से अधिक खाते मिले। वेयरहाउस बताकर सही खाता चुनें।' : 'खाते की स्थिति से ऑनलाइन होने की पुष्टि नहीं होती।' };
+  }
+  if (plan.intent === 'seller_history') return { ...report,
+    answer: report.rows.length ? plan.seller + ' की बिक्री का रिकॉर्ड नीचे दिया गया है।' : plan.seller + ' की इस अवधि में कोई बिक्री दर्ज नहीं है।',
+    note: 'राशि ऑर्डर का दर्ज कुल है। समय भारतीय मानक समय में है।' + (report.rows.length >= 20 ? ' हाल के 20 ऑर्डर दिखाए गए हैं।' : '') };
+  const labels = { 'Sold by ': 'विक्रेता ', 'Packed by ': 'पैकर ', 'Qty ': 'मात्रा ',
+    'Last packed ': 'आखिरी पैकिंग ', 'Not packed yet': 'अभी पैक नहीं हुआ', 'Not recorded': 'दर्ज नहीं',
+    'Time not recorded': 'समय दर्ज नहीं', 'sales orders': 'बिक्री ऑर्डर', 'orders': 'ऑर्डर',
+    'units': 'यूनिट', 'available': 'उपलब्ध' };
+  const translate = text => Object.entries(labels).reduce((value, [from, to]) => value.replaceAll(from, to), String(text || ''));
+  const subjects = { last_sale: 'नवीनतम बिक्री', transactions: 'बिक्री के रिकॉर्ड', packers: 'पैकिंग गतिविधि',
+    unpacked: 'पैकिंग की प्रतीक्षा में ऑर्डर', demand: 'सबसे अधिक बिकने वाले उत्पाद', sellers: 'सेल्सपर्सन की बिक्री',
+    items: 'बिके हुए उत्पाद', sales: 'बिक्री का सारांश' };
+  return { ...report, answer: (subjects[plan.intent] || 'रिकॉर्ड') + (report.rows?.length ? ' नीचे दिए गए हैं।' : ' के लिए उपलब्ध जानकारी देखें।'),
+    rows: (report.rows || []).map(row => ({ ...row, detail: translate(row.detail), value: translate(row.value) })),
+    note: report.note ? 'यह जानकारी दर्ज रिकॉर्ड पर आधारित है। समय भारतीय मानक समय में है।' : undefined };
 }
 
 export function assistantSalesPipeline(plan, scope, period, categorySkus = []) {
@@ -171,7 +196,7 @@ export function registerInventoryAssistantRoutes(context) {
       [sessions, events] = summarizeDemoTeam(context.demoUserSessions || [], context.demoActivityEvents || [], ids, window);
     }
     const label = periodLabel[plan.period] || 'the last ' + Number.parseInt(plan.period, 10) + ' days';
-    return { ...formatTeamActivity(users.slice(0, 500), sessions, events, label, users.length > 500), plan };
+    return { ...formatTeamActivity(users.slice(0, 500), sessions, events, label, users.length > 500, wantsHindi(request.body.question)), plan };
   }
   async function listSalespeople(request) {
     if (request.user.role !== 'Admin') throw reportError('The team directory is available to admins.', 403);
@@ -181,6 +206,58 @@ export function registerInventoryAssistantRoutes(context) {
     return { answer: users.length ? 'Active, approved salespeople in the team directory.' : 'No active, approved salespeople found.',
       rows: users.slice(0, 100).map(user => ({ label: user.name, detail: user.warehouse || '', value: '' })),
       note: users.length > 100 ? 'Showing the first 100 names.' : 'Includes salespeople with no recorded sales.' };
+  }
+  async function personReport(plan, request) {
+    const user = request.user;
+    if (!['Admin', 'Store Manager', 'Sales Person'].includes(user.role)
+      || (user.role === 'Store Manager' && !user.warehouse)
+      || (user.role === 'Sales Person' && String(user.name || '').toLowerCase() !== plan.seller.toLowerCase())) {
+      throw reportError('Your role cannot access this team profile.', 403);
+    }
+    const filter = { name: { $regex: '^' + assistantTextRegex(plan.seller).$regex + '$', $options: 'i' },
+      ...(user.role === 'Store Manager' ? { warehouse: user.warehouse } : {}),
+      ...(user.role === 'Sales Person' ? { _id: user.id } : {}) };
+    const users = context.dataSource === 'mongodb'
+      ? await context.User.find(filter).select('name role warehouse active approved').limit(6).maxTimeMS(5000).lean()
+      : (context.demoUserStore || []).filter(person => person.name?.toLowerCase() === plan.seller.toLowerCase()
+        && (user.role !== 'Sales Person' || String(person._id || person.id) === String(user.id))
+        && (!filter.warehouse || person.warehouse === filter.warehouse)).slice(0, 6);
+    return { answer: users.length ? 'Team directory profile for ' + plan.seller + '.' : 'No matching team profile found for ' + plan.seller + '.',
+      rows: users.map(person => ({ label: person.name, detail: [person.role, person.warehouse].filter(Boolean).join(' · '),
+        value: person.active === false ? 'Account inactive' : person.approved === false ? 'Pending approval' : 'Active account' })),
+      note: users.length > 1 ? 'Multiple matching accounts. Specify the warehouse to distinguish them.' : 'Account status does not indicate whether the person is online.' };
+  }
+  async function sellerHistory(plan, request, scope, period) {
+    if (!plan.seller) return { answer: 'Please provide the salesperson’s name.', rows: [] };
+    const match = { type: 'sale_created', ...scope,
+      actorName: { $regex: '^' + assistantTextRegex(plan.seller).$regex + '$', $options: 'i' },
+      ...(period ? { occurredAt: period } : {}) };
+    let summary, events;
+    if (context.dataSource === 'mongodb') {
+      const result = await ActivityEvent.aggregate([{ $match: match }, { $facet: {
+        summary: [{ $group: { _id: null, orders: { $sum: 1 }, total: { $sum: '$total' }, units: { $sum: { $sum: '$items.quantity' } } } }],
+        recent: [{ $sort: { occurredAt: -1, _id: -1 } }, { $limit: 20 },
+          { $project: { orderNumber: 1, occurredAt: 1, warehouse: 1, items: 1, total: 1 } }],
+      } }]).option({ maxTimeMS: 5000 });
+      summary = result[0]?.summary?.[0] || {};
+      events = result[0]?.recent || [];
+    } else {
+      events = (context.demoActivityEvents || []).filter(event => event.type === 'sale_created'
+        && Object.entries(scope).every(([key, value]) => event[key] === value)
+        && String(event.actorName || '').toLowerCase() === plan.seller.toLowerCase()
+        && (!period || +new Date(event.occurredAt) >= +period.$gte && +new Date(event.occurredAt) <= +(period.$lte || period.$lt)))
+        .sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt));
+      summary = { orders: events.length, total: events.reduce((sum, event) => sum + Number(event.total || 0), 0),
+        units: events.reduce((sum, event) => sum + (event.items || []).reduce((n, item) => n + Number(item.quantity || 0), 0), 0) };
+    }
+    const when = periodLabel[plan.period] || 'the last ' + Number.parseInt(plan.period, 10) + ' days';
+    return { answer: summary.orders ? `${plan.seller} recorded ${number(summary.orders)} sales orders, ${number(summary.units)} units and ${money(summary.total)} for ${when}.`
+      : `No sales recorded for ${plan.seller} for ${when}.`,
+      rows: events.slice(0, 20).map(event => ({ label: event.orderNumber || 'Order not recorded',
+        detail: [new Date(event.occurredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+          event.warehouse, ...(event.items || []).map(item => (item.name || item.sku) + ' [' + item.sku + '] × ' + item.quantity)].filter(Boolean).join(' · '),
+        value: money(event.total) })),
+      note: summary.orders > 20 ? 'Showing the 20 most recent orders.' : 'Values are recorded order totals. Times are India time.' };
   }
   async function lookupStock(args, request) {
     if (!context.canInquire?.(request.user)) throw reportError('Your role cannot access inventory stock.', 403);
@@ -206,6 +283,7 @@ export function registerInventoryAssistantRoutes(context) {
   }
   async function executePlan(plan, request) {
     const reply = body => ({ ...body, plan });
+  if (plan.intent === 'person') return reply(await personReport(plan, request));
   if (plan.intent === 'team_activity') return await teamActivity(plan, request);
   if (plan.intent === 'packers') {
     if (!['Admin', 'Store Manager'].includes(request.user.role) || (request.user.role === 'Store Manager' && !request.user.warehouse)) {
@@ -261,6 +339,7 @@ export function registerInventoryAssistantRoutes(context) {
   const scope = assistantScope(request.user, plan.intent);
   if (!scope) throw reportError('Your role cannot access this information.', 403);
   const period = assistantWindow(plan.period);
+  if (plan.intent === 'seller_history') return reply(await sellerHistory(plan, request, scope, period));
   if (['last_sale', 'transactions'].includes(plan.intent)) {
     if (!plan.product) return reply({ answer: 'Please enter the product SKU or name to check its sale price, seller and packer.', rows: [] });
     const partMatch = isPartNumber(plan.product)
@@ -348,20 +427,29 @@ export function registerInventoryAssistantRoutes(context) {
       if (!question || question.length > 300) return response.status(400).json({ error: 'Enter a question of up to 300 characters.' });
       const supplied = request.body?.previous;
       const previous = supplied && typeof supplied === 'object' ? validateAssistantPlan(supplied, [supplied.product || '', supplied.seller || ''].join(' ')) : null;
-      // Exact transaction questions can be answered from records without spending Gemini quota.
       const direct = validateAssistantPlan(localAssistantPlan(question, previous), question, previous);
-      if (direct?.intent === 'identity' || direct?.intent === 'team_activity' || direct?.intent === 'packers' || (direct && ['last_sale', 'transactions'].includes(direct.intent) && direct.product)) {
-        return response.json({ ...await executePlan(direct, request), source: direct.intent === 'identity' ? 'local' : 'records' });
+      // Resolve explicit names and transaction questions against authorized records first.
+      if (direct && (['identity', 'team_activity', 'packers', 'person', 'seller_history'].includes(direct.intent)
+        || (['last_sale', 'transactions'].includes(direct.intent) && direct.product)
+        || (previous && isLanguageFollowup(question)))) {
+        const report = await executePlan(direct, request);
+        // Session details remain on the server.
+        if (direct.intent === 'team_activity') return response.json({ ...report, source: 'records' });
+        const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
+        return response.json({ ...(wantsHindi(question) ? hindiReport(report, direct) : report),
+          ...(narrated.unavailable ? { source: 'records' } : narrated) });
       }
       const agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
       if (!agent.unavailable) {
         const reports = agent.reports.filter(report => !report.error);
         const denied = agent.reports.find(report => report.error);
         if (denied && !reports.length) return response.status(403).json({ error: denied.error });
-        const answer = reports.length === 1 && reports[0].rows?.length ? reports[0].answer : cleanAgentAnswer(agent.answer);
-        return response.json({ answer, rows: reports.length === 1 ? reports[0].rows || [] : [],
-          ...(reports.length > 1 ? { reports: reports.map(({ answer, rows, note }) => ({ answer, rows, note })) } : {}),
-          ...(reports.length === 1 ? { note: reports[0].note } : {}), plan: reports.at(-1)?.plan || previous, source: agent.source || 'gemini' });
+        const answer = cleanAgentAnswer(agent.answer);
+        const displayReports = reports.map(report => wantsHindi(question) && report.plan && report.plan.intent !== 'team_activity'
+          ? hindiReport(report, report.plan) : report);
+        return response.json({ answer, rows: displayReports.length === 1 ? displayReports[0].rows || [] : [],
+          ...(displayReports.length > 1 ? { reports: displayReports.map(({ answer, rows, note }) => ({ answer, rows, note })) } : {}),
+          ...(displayReports.length === 1 ? { note: displayReports[0].note } : {}), plan: reports.at(-1)?.plan || previous, source: agent.source || 'gemini' });
       }
       if (agent.reports?.length) {
         const report = agent.reports.find(item => !item.error);
@@ -372,8 +460,11 @@ export function registerInventoryAssistantRoutes(context) {
         && /\b(names?|list|directory|all|who are)\b/i.test(question) && !/\b(highest|top|most|sales this|sales last|sold)\b/i.test(question);
       if (directory) return response.json({ ...await listSalespeople(request), source: 'local' });
       const plan = validateAssistantPlan(localAssistantPlan(question, previous), question, previous);
-      if (!plan || plan.intent === 'unsupported') return response.json({ answer: 'Saraswati AI is temporarily unavailable. Try a sales, demand or packing report again shortly.', rows: [], source: 'local' });
-      return response.json({ ...await executePlan(plan, request), source: 'local' });
+      if (!plan || plan.intent === 'unsupported') return response.json({ answer: wantsHindi(question)
+        ? 'आप किसकी बिक्री, किस उत्पाद या किस अवधि की जानकारी चाहते हैं? कृपया थोड़ा स्पष्ट करें।'
+        : 'Which person, product or period would you like to check? Please add a little detail.', rows: [], source: 'records' });
+      const report = await executePlan(plan, request);
+      return response.json({ ...(wantsHindi(question) ? hindiReport(report, plan) : report), source: 'records' });
     } catch (error) {
       if (error.assistantStatus) return response.status(error.assistantStatus).json({ error: error.message });
       if (error.assistantCategoryTooBroad) return response.status(400).json({ error: error.message });

@@ -1,6 +1,6 @@
 const DAY = 86_400_000;
 const IST = 330 * 60_000;
-const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity', 'identity', 'unsupported'];
+const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity', 'person', 'seller_history', 'identity', 'unsupported'];
 const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
 const compact = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -27,7 +27,7 @@ export function validateAssistantPlan(plan, question, previous = null) {
   const seller = String(plan.seller || '').trim().slice(0, 80);
   const source = compact(question) + (previous ? compact(previous.product) + compact(previous.seller) : '');
   if ([product, seller].some(value => value && (compact(value).length < 2 || !source.includes(compact(value))))) return null;
-  if (plan.period === 'all' && !['unpacked', 'items', 'sales', 'sellers', 'packers', 'demand', 'last_sale', 'transactions', 'team_activity'].includes(plan.intent)) return null;
+  if (plan.period === 'all' && !['unpacked', 'items', 'sales', 'sellers', 'packers', 'demand', 'last_sale', 'transactions', 'team_activity', 'person', 'seller_history'].includes(plan.intent)) return null;
   return { intent: plan.intent, period: plan.period, product, seller };
 }
 
@@ -49,14 +49,33 @@ function detectPeriod(q) {
   return '';
 }
 
+export function isLanguageFollowup(q) {
+  return /^(?:please\s+)?(?:in\s+)?(?:hindi|english|हिंदी|हिन्दी)(?:\s+(?:me|mein|m|में|please|batao|baatao))?[.!?\s]*$|^(?:mujhe|tell me|give me|show me)\s+(?:sara|saara|sab|all|this|it|the data|data)\s*(?:data\s*)?(?:do|batao|baatao|in|in the)?\s*(?:hindi|english|हिंदी|हिन्दी)(?:\s+(?:me|mein|m|में|please))?[.!?\s]*$/i.test(q);
+}
+
 export function localAssistantPlan(question, previous = null) {
   const q = String(question || '').trim();
   const lower = q.toLowerCase();
   const period = detectPeriod(lower);
-  if (/\b(your name|who are you|what are you|what can you do|tum ho kon|tum ho kaun|tum kaun ho|aap kaun (?:ho|hain)|aap kon (?:ho|hain)|tum kon ho)\b/.test(lower) || /^help[.!?\s]*$/.test(lower)) return { intent: 'identity', period: 'today', product: '', seller: '' };
+  if (/\b(your name|who are you|what are you|what can you do|tum ho kon|tum ho kaun|tum kaun ho|aap kaun (?:ho|hain)|aap kon (?:ho|hain)|tum kon ho|tum ko hu|tum kaun hu|tum kon hu|tum ho kaun)\b/.test(lower) || /^help[.!?\s]*$/.test(lower)) return { intent: 'identity', period: 'today', product: '', seller: '' };
+  // A language-only follow-up repeats the last report in the requested language.
+  if (previous && isLanguageFollowup(q)) return { ...previous };
+  const personName = q.match(/^(.+?)\s+(?:hai|he|h)\s+(?:kon|kaun|koun)\b/i)?.[1]
+    || q.match(/^who (?:is|was)\s+(.+?)(?=\s+(?:in (?:hindi|english)|hindi|english)\b|[?!.]|$)/i)?.[1];
+  const namedSales = q.match(/^(.+?)\s+(?:ka|ki|ke)\s+(?:sales?\b|bikri\b|hist(?:ory|roy)\b|rec(?:ord|ode)\b)/i)?.[1]
+    || q.match(/^(.+?)\s+(?:ki|ka)\s+hist(?:ory|roy)\b/i)?.[1];
+  const validName = value => value && /^[a-z][a-z .'-]{1,65}$/i.test(value.trim())
+    && !/\b(who|what|which|how|our|all|you|the|top|best|system|online|active|sales|salesperson|salespeople|packer|product|mujhe|sabhi|sab|tum|aap|kon|kaun)\b/i.test(value);
+  if (validName(personName)) return { intent: 'person', period: period || 'all', product: '', seller: personName.trim() };
+  if (validName(namedSales)) return { intent: 'seller_history', period: period || 'all', product: '', seller: namedSales.trim() };
+  if (previous?.seller && /\b(usne|uska|uski|usnehi|he|she|his|her|they|their)\b/i.test(q)
+    && /\b(sell|sold|sales|becha|bechi|items?|products?|kiya|kya|what)\b/i.test(q)) {
+    return { intent: 'seller_history', period: period || previous.period || 'all', product: '', seller: previous.seller };
+  }
   const teamActivity = /\b(who(?: is| was|s)? online|last seen|last active|login history|sign.in history|team activity|user activity|session activity|how active)\b/i.test(q)
+    || (/\b(kon|kaun|koun|kis|sabhi|who)\b/i.test(q) && /\b(online|offline|login|logged|active|aktiv)\b/i.test(q))
     || (/\b(active|aktiv|activity)\b/i.test(q) && /\b(system|users?|team|who|kon|kaun|koun|kitna|wakat|waqt|time|everyone|people)\b/i.test(q));
-  if (teamActivity) return { intent: 'team_activity', period: period || 'today', product: '', seller: '' };
+  if (teamActivity) return { intent: 'team_activity', period: period || (/\b(was|tha|kab|history|histroy|last)\b/i.test(q) ? 'all' : 'today'), product: '', seller: '' };
   const packingReport = /\bpackers?\b/i.test(q)
     || (/\b(who packed|kisne (?:kiya )?pack|kisne .*pack kiya)\b/i.test(q) && /\b(orders?|sabhi|sab|all|days?|din|months?)\b/i.test(q));
   if (packingReport && !/\b(waiting|pending|unpacked|not packed|pack nahi)\b/i.test(q)) {

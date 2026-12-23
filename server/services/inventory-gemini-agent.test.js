@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanAgentAnswer, runInventoryAgent, validateAgentReport } from './inventory-gemini-agent.js';
+import { cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport } from './inventory-gemini-agent.js';
 import { registerInventoryAssistantRoutes } from '../routes/inventory-assistant.js';
 
 test('Gemini calls a read-only tool and receives its result before answering', async () => {
@@ -32,6 +32,20 @@ test('rejects unsupported tool parameters and handles API failure', async () => 
 test('cleans Markdown markers in plain-text chat answers', () => {
   assert.equal(cleanAgentAnswer('* **SO-123** — `KG`\n- [Order](https://example.com)'), 'SO-123 — KG\nOrder');
   assert.equal(cleanAgentAnswer('Gemini is unavailable.'), 'Saraswati AI is unavailable.');
+});
+
+test('narrates authorized records with Gemini and handles provider failure', async () => {
+  const report = { answer: 'Team profile', rows: [{ label: 'Vivek Azad', detail: 'Sales Person · KG', value: 'Active account' }] };
+  const result = await summarizeInventoryReport({ question: 'Vivek Azad hai kon hindi m baato', report, apiKey: 'test',
+    fetcher: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      assert.match(body.systemInstruction.parts[0].text, /Devanagari/);
+      assert.match(body.contents[0].parts[0].text, /Vivek Azad/);
+      return Response.json({ candidates: [{ content: { parts: [{ text: 'विवेक आज़ाद एक सेल्सपर्सन हैं।' }] } }] });
+    } });
+  assert.equal(result.source, 'gemini');
+  assert.match(result.answer, /सेल्सपर्सन/);
+  assert.equal((await summarizeInventoryReport({ question: 'test', report, apiKey: 'test', fetcher: async () => new Response('', { status: 429 }) })).unavailable, true);
 });
 
 test('local directory fallback respects admin access and includes people with no sales', async () => {
