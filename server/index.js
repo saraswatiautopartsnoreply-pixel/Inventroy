@@ -10,6 +10,7 @@ import { findSparetoImage as findSparetoProductImage } from './services/spareto-
 import { BoundedCache } from './services/search-cache.js';
 import { registerProductManagementRoutes } from './routes/product-management.js';
 import { registerSalesRoutes } from './routes/sales.js';
+import { registerInventoryAssistantRoutes } from './routes/inventory-assistant.js';
 import { registerPackingRoutes } from './routes/packing.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
 
@@ -1261,6 +1262,7 @@ registerFitmentRoutes(routeContext);
 registerLocalFitmentRoutes(routeContext);
 registerProductManagementRoutes(routeContext);
 registerSalesRoutes(routeContext);
+registerInventoryAssistantRoutes(routeContext);
 registerPackingRoutes(routeContext);
 registerIntegrationRoutes(routeContext);
 
