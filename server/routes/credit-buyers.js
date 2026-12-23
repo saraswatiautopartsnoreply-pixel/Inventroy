@@ -1,0 +1,137 @@
+import { creditBalance, creditBuyerView, creditPaymentInput, creditScope, indiaDate, validCreditDate } from '../services/credit-buyers.js';
+import { whatsappNumber } from '../../shared/whatsapp-number.js';
+
+const creditFilter = { $or: [{ creditSale: true }, { paymentMethod: 'credit' }], status: { $nin: ['cancelled', 'rejected'] } };
+const isCredit = order => order.creditSale === true || order.paymentMethod === 'credit';
+const matchesScope = (order, scope) => Object.entries(scope).every(([key, value]) => String(order[key]) === String(value));
+const canCollect = order => !['pending_approval', 'rejected', 'cancelled'].includes(order.status) && order.paymentStatus !== 'refunded';
+
+export function registerCreditBuyerRoutes(context) {
+  const { app, requireAuth, requireInquiry, Order, normalizeOrder } = context;
+  const scopeFor = (request, response) => {
+    const scope = creditScope(request.user);
+    if (!scope) response.status(403).json({ error: 'Your role cannot access credit buyers.' });
+    return scope;
+  };
+  async function findOrder(request, scope) {
+    if (context.dataSource === 'mongodb') {
+      if (!context.mongoose.isValidObjectId(request.params.id)) return null;
+      return Order.findOne({ _id: request.params.id, ...scope, ...creditFilter }).lean();
+    }
+    return (context.demoOrders || []).find(order => String(order.id) === request.params.id && isCredit(order)
+      && !['cancelled', 'rejected'].includes(order.status) && matchesScope(order, scope)) || null;
+  }
+  app.get('/api/credit-buyers', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      response.set('Cache-Control', 'private, no-store');
+      const scope = scopeFor(request, response);
+      if (!scope) return;
+      const filter = ['outstanding', 'paid', 'overdue', 'all'].includes(request.query.filter) ? request.query.filter : 'outstanding';
+      const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
+      const q = String(request.query.q || '').trim().slice(0, 100);
+      const today = indiaDate();
+      const size = 50;
+      let items, summary, count;
+      if (context.dataSource === 'mongodb') {
+        const search = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const match = { ...creditFilter, ...scope, ...(q ? { $and: [{ $or: ['customer.name', 'customer.phone', 'customer.gstin', 'orderNumber', 'invoiceNumber'].map(key => ({ [key]: { $regex: search, $options: 'i' } })) }] } : {}) };
+        const statusMatch = filter === 'paid' ? { _balance: 0 } : filter === 'overdue'
+          ? { _balance: { $gt: 0 }, creditDueDate: { $type: 'string', $ne: '', $lt: today } }
+          : filter === 'outstanding' ? { _balance: { $gt: 0 } } : {};
+        const result = await Order.aggregate([
+          { $match: match },
+          { $addFields: { _balance: { $max: [0, { $round: [{ $subtract: [{ $ifNull: ['$total', 0] }, { $ifNull: ['$amountPaid', 0] }] }, 2] }] } } },
+          { $match: statusMatch },
+          { $facet: {
+            items: [{ $sort: { createdAt: -1, _id: -1 } }, { $skip: (page - 1) * size }, { $limit: size }],
+            summary: [{ $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$total' }, paid: { $sum: '$amountPaid' }, due: { $sum: '$_balance' },
+              overdue: { $sum: { $cond: [{ $and: [{ $gt: ['$_balance', 0] }, { $gt: [{ $ifNull: ['$creditDueDate', ''] }, ''] }, { $lt: ['$creditDueDate', today] }] }, 1, 0] } } } }],
+          } },
+        ]).option({ maxTimeMS: 10000 });
+        items = (result[0]?.items || []).map(order => creditBuyerView(order, today));
+        summary = result[0]?.summary?.[0] || { count: 0, total: 0, paid: 0, due: 0, overdue: 0 };
+        count = summary.count;
+      } else {
+        const matching = (context.demoOrders || []).filter(order => isCredit(order) && matchesScope(order, scope) && !['cancelled', 'rejected'].includes(order.status)
+          && (!q || [order.customer?.name, order.customer?.phone, order.customer?.gstin, order.orderNumber, order.invoiceNumber].some(value => String(value || '').toLowerCase().includes(q.toLowerCase()))))
+          .map(order => creditBuyerView(order, today)).filter(order => filter === 'all' || (filter === 'paid' ? !order.balanceDue : filter === 'overdue' ? order.overdue : order.balanceDue > 0))
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        count = matching.length;
+        summary = matching.reduce((s, order) => ({ count, total: s.total + order.total, paid: s.paid + order.amountPaid, due: s.due + order.balanceDue, overdue: s.overdue + Number(order.overdue) }), { total: 0, paid: 0, due: 0, overdue: 0 });
+        items = matching.slice((page - 1) * size, page * size);
+      }
+      return response.json({ items, summary, page, pages: Math.max(1, Math.ceil(count / size)) });
+    } catch (error) { return next(error); }
+  });
+  app.post('/api/credit-buyers/:id/payments', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = scopeFor(request, response);
+      if (!scope) return;
+      const order = await findOrder(request, scope);
+      if (!order) return response.status(404).json({ error: 'Credit sale not found.' });
+      if (!canCollect(order)) return response.status(409).json({ error: 'Payments can be recorded after approval on an active sale.' });
+      if (order.paymentLinkLock?.until > new Date()) return response.status(409).json({ error: 'A Razorpay link is being created. Refresh and try again.' });
+      if (creditBuyerView(order).paymentLinkActive) return response.status(409).json({ error: 'An active payment link exists. Use its payment status before recording a manual payment.' });
+      const balance = creditBalance(order);
+      const input = creditPaymentInput(request.body, balance);
+      if (input.error) return response.status(400).json({ error: input.error });
+      const payment = { ...input, receivedById: request.user.id, receivedByName: request.user.name, receivedAt: new Date() };
+      const amountPaid = Math.round((Number(order.amountPaid || 0) + input.amount) * 100) / 100;
+      const balanceDue = Math.round((balance - input.amount) * 100) / 100;
+      const changes = { amountPaid, balanceDue, paymentStatus: balanceDue === 0 ? 'paid' : 'partial', creditSale: true };
+      let updated;
+      if (context.dataSource === 'mongodb') {
+        updated = await Order.findOneAndUpdate({ _id: order._id, ...scope, ...creditFilter, status: order.status,
+          total: order.total, amountPaid: order.amountPaid == null ? { $in: [null, 0] } : order.amountPaid,
+          'paymentLink.status': { $nin: ['created', 'issued', 'partially_paid'] },
+          $or: [{ 'paymentLinkLock.until': { $exists: false } }, { 'paymentLinkLock.until': { $lte: new Date() } }] },
+        { $set: changes, $push: { creditPayments: payment } }, { new: true, runValidators: true }).lean();
+        if (!updated) return response.status(409).json({ error: 'This sale changed. Refresh and try again.' });
+      } else {
+        updated = (context.demoOrders || []).find(entry => String(entry.id) === request.params.id);
+        Object.assign(updated, changes);
+        (updated.creditPayments ||= []).push(payment);
+      }
+      return response.json({ buyer: creditBuyerView(updated), order: normalizeOrder(updated) });
+    } catch (error) { return next(error); }
+  });
+  app.patch('/api/credit-buyers/:id/due-date', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = scopeFor(request, response);
+      if (!scope) return;
+      const dueDate = request.body?.dueDate;
+      if (!validCreditDate(dueDate)) return response.status(400).json({ error: 'Enter a valid due date.' });
+      const order = await findOrder(request, scope);
+      if (!order) return response.status(404).json({ error: 'Credit sale not found.' });
+      let updated;
+      if (context.dataSource === 'mongodb') {
+        updated = await Order.findOneAndUpdate({ _id: order._id, ...scope, ...creditFilter }, { $set: { creditDueDate: dueDate, creditSale: true } }, { new: true, runValidators: true }).lean();
+        if (!updated) return response.status(409).json({ error: 'This sale changed. Refresh and try again.' });
+      } else {
+        updated = (context.demoOrders || []).find(entry => String(entry.id) === request.params.id);
+        Object.assign(updated, { creditDueDate: dueDate, creditSale: true });
+      }
+      return response.json({ buyer: creditBuyerView(updated) });
+    } catch (error) { return next(error); }
+  });
+  app.patch('/api/credit-buyers/:id/phone', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = scopeFor(request, response);
+      if (!scope) return;
+      const phone = whatsappNumber(request.body?.phone);
+      if (!phone) return response.status(400).json({ error: 'Enter a valid phone number with country code.' });
+      const order = await findOrder(request, scope);
+      if (!order) return response.status(404).json({ error: 'Credit sale not found.' });
+      let updated;
+      if (context.dataSource === 'mongodb') {
+        updated = await Order.findOneAndUpdate({ _id: order._id, ...scope, ...creditFilter },
+          { $set: { 'customer.phone': '+' + phone } }, { new: true, runValidators: true }).lean();
+        if (!updated) return response.status(409).json({ error: 'This sale changed. Refresh and try again.' });
+      } else {
+        updated = (context.demoOrders || []).find(entry => String(entry.id) === request.params.id);
+        updated.customer = { ...updated.customer, phone: '+' + phone };
+      }
+      return response.json({ buyer: creditBuyerView(updated) });
+    } catch (error) { return next(error); }
+  });
+}

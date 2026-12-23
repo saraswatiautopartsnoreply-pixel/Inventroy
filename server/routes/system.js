@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import { creditBalance, creditScope, paymentLinkAmount, verifiedLinkPayment } from '../services/credit-buyers.js';
+import { whatsappNumber } from '../../shared/whatsapp-number.js';
+
 export function registerSystemRoutes(context) {
+  const demoLinkLocks = new Set();
   const {
     Order,
     PaymentLink,
@@ -17,6 +22,57 @@ export function registerSystemRoutes(context) {
     requireInquiry,
     timingSafeEqual
   } = context;
+
+  async function applyVerifiedOrderPayment(order, link, event) {
+    const verified = verifiedLinkPayment(order, link, event);
+    if (!verified) return false;
+    const { amountPaid, balanceDue, paymentStatus, paymentStatusForLink, received } = verified;
+    const credit = order.creditSale || order.paymentMethod === 'credit';
+    if (context.dataSource === 'mongodb') {
+      const updated = await Order.findOneAndUpdate({ _id: order._id, 'paymentLink.id': link.id,
+        amountPaid: order.amountPaid == null ? { $in: [null, 0] } : order.amountPaid }, {
+        $set: { amountPaid, balanceDue, paymentStatus, 'paymentLink.status': paymentStatusForLink,
+          'paymentLink.lastFailureAt': null, 'paymentLink.lastFailureReason': '' },
+        ...(credit ? { $push: { creditPayments: { amount: received, method: 'razorpay', reference: link.id,
+          receivedByName: 'Razorpay', receivedAt: new Date() } } } : {}),
+      }, { new: true });
+      if (!updated) throw new Error('Payment changed during verification. Retry.');
+    } else {
+      Object.assign(order, { amountPaid, balanceDue, paymentStatus });
+      Object.assign(order.paymentLink, { status: paymentStatusForLink, lastFailureAt: null, lastFailureReason: '' });
+      if (credit) (order.creditPayments ||= []).push({ amount: received, method: 'razorpay', reference: link.id,
+        receivedByName: 'Razorpay', receivedAt: new Date() });
+      order.updatedAt = new Date().toISOString();
+    }
+    return true;
+  }
+
+  app.post('/api/orders/:id/payment-link/verify', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = creditScope(request.user);
+      if (!scope) return response.status(403).json({ error: 'Your role cannot verify payment links.' });
+      if (context.dataSource === 'mongodb' && !mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Order not found.' });
+      const order = context.dataSource === 'mongodb'
+        ? await Order.findOne({ _id: request.params.id, ...scope }).lean()
+        : context.demoOrders.find(item => item.id === request.params.id && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
+      if (!order?.paymentLink?.id) return response.status(404).json({ error: 'Payment link not found.' });
+      const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
+      if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured.' });
+      const result = await fetch('https://api.razorpay.com/v1/payment_links/' + encodeURIComponent(order.paymentLink.id), {
+        headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}` }, signal: AbortSignal.timeout(20000),
+      });
+      const link = await result.json().catch(() => ({}));
+      if (!result.ok || link.id !== order.paymentLink.id) return response.status(502).json({ error: 'Razorpay could not verify this link.' });
+      const event = link.status === 'paid' ? 'payment_link.paid' : link.status === 'partially_paid' ? 'payment_link.partially_paid' : '';
+      const applied = await applyVerifiedOrderPayment(order, link, event);
+      if (['cancelled', 'expired'].includes(link.status)) {
+        if (context.dataSource === 'mongodb') await Order.updateOne({ _id: order._id, 'paymentLink.id': link.id,
+          'paymentLink.status': { $in: ['created', 'issued', 'partially_paid'] } }, { $set: { 'paymentLink.status': link.status } });
+        else if (['created', 'issued', 'partially_paid'].includes(order.paymentLink.status)) order.paymentLink.status = link.status;
+      }
+      return response.json({ status: link.status, applied });
+    } catch (error) { return next(error); }
+  });
 
   app.get('/api/health', (_request, response) => {
     const ready = context.dataSource === 'mongodb' && mongoose.connection.readyState === 1;
@@ -53,20 +109,50 @@ export function registerSystemRoutes(context) {
   });
   
   app.post('/api/orders/:id/payment-link', requireAuth, requireInquiry, async (request, response, next) => {
+    const token = randomUUID();
+    let locked = false;
     try {
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });
+      const scope = creditScope(request.user);
+      if (!scope) return response.status(403).json({ error: 'Your role cannot create payment links.' });
+      if (context.dataSource === 'mongodb' && !mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Order not found.' });
       const order = context.dataSource === 'mongodb'
-        ? await Order.findById(request.params.id)
-        : context.demoOrders.find((item) => item.id === request.params.id);
+        ? await Order.findOne({ _id: request.params.id, ...scope })
+        : context.demoOrders.find((item) => item.id === request.params.id && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
       if (!order) return response.status(404).json({ error: 'Order not found.' });
       const current = typeof order.toObject === 'function' ? order.toObject() : order;
-      const due = Math.max(0, Number(current.balanceDue ?? (Number(current.total || 0) - Number(current.amountPaid || 0))));
+      if (['pending_approval', 'rejected', 'cancelled'].includes(current.status) || current.paymentStatus === 'refunded') {
+        return response.status(409).json({ error: 'Payment links are available for approved, active orders.' });
+      }
+      const due = creditBalance(current);
       if (due <= 0) return response.status(409).json({ error: 'This order has no balance due.' });
-      if (current.paymentLink?.url && ['created', 'partially_paid'].includes(current.paymentLink.status)) {
+      const requested = paymentLinkAmount(request.body?.amount, due);
+      if (requested.error) return response.status(400).json({ error: requested.error });
+      if (current.paymentLink?.url && ['created', 'issued', 'partially_paid'].includes(current.paymentLink.status)) {
+        if (request.body?.amount != null && current.paymentLink.amountPaise !== requested.amountPaise) {
+          return response.status(409).json({ error: 'An active link already exists for a different amount.' });
+        }
         return response.json({ order: normalizeOrder(order), paymentLink: current.paymentLink, reused: true });
       }
-      const amountPaise = Math.round(due * 100);
+      if (['created', 'issued', 'partially_paid'].includes(current.paymentLink?.status)) {
+        return response.status(409).json({ error: 'An active payment link already exists. Refresh its status first.' });
+      }
+      if (context.dataSource === 'mongodb') {
+        const claim = await Order.findOneAndUpdate({ _id: order._id, ...scope, total: current.total,
+          amountPaid: current.amountPaid == null ? { $in: [null, 0] } : current.amountPaid,
+          status: current.status, 'paymentLink.status': { $nin: ['created', 'issued', 'partially_paid'] },
+          $or: [{ 'paymentLinkLock.until': { $exists: false } }, { 'paymentLinkLock.until': { $lte: new Date() } }] },
+        { $set: { paymentLinkLock: { token, until: new Date(Date.now() + 60000) } } }, { new: true });
+        if (!claim) return response.status(409).json({ error: 'This sale changed or a link is being created. Refresh and try again.' });
+      } else {
+        if (demoLinkLocks.has(request.params.id)) return response.status(409).json({ error: 'A link is being created. Try again shortly.' });
+        demoLinkLocks.add(request.params.id);
+        order.paymentLinkLock = { token, until: new Date(Date.now() + 60000) };
+      }
+      locked = true;
+      const { amountPaise } = requested;
+      const contact = whatsappNumber(current.customer?.phone);
       const razorpayResponse = await fetch('https://api.razorpay.com/v1/payment_links', {
         method: 'POST',
         headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`, 'Content-Type': 'application/json' },
@@ -74,28 +160,43 @@ export function registerSystemRoutes(context) {
           amount: amountPaise,
           currency: 'INR',
           accept_partial: false,
-          reference_id: String(current.orderNumber).slice(0, 40),
+          reference_id: token.replace(/-/g, ''),
           description: `Payment for inventory order ${current.orderNumber}`.slice(0, 255),
-          customer: { name: current.customer?.name || '', contact: current.customer?.phone || '', email: current.customer?.email || '' },
+          customer: { ...(current.customer?.name ? { name: current.customer.name } : {}),
+            ...(contact ? { contact: '+' + contact } : {}), ...(current.customer?.email ? { email: current.customer.email } : {}) },
           notify: { sms: false, email: false },
           reminder_enable: false,
           notes: { inventory_order_id: String(current._id || current.id), invoice_number: String(current.invoiceNumber || '') },
-        }),
+        }), signal: AbortSignal.timeout(20000),
       });
       const link = await razorpayResponse.json().catch(() => ({}));
-      if (!razorpayResponse.ok) return response.status(502).json({ error: link.error?.description || 'Razorpay could not create the payment link.' });
-      const paymentLink = { id: link.id, url: link.short_url, status: link.status || 'created', amountPaise, createdAt: new Date() };
+      if (!razorpayResponse.ok || !link.id || !link.short_url) return response.status(502).json({ error: link.error?.description || 'Razorpay could not create the payment link.' });
+      const paymentLink = { id: link.id, url: link.short_url, status: link.status || 'created', amountPaise, basePaid: Number(current.amountPaid || 0), createdAt: new Date() };
       if (context.dataSource === 'mongodb') {
-        order.paymentLink = paymentLink;
-        order.paymentMethod = 'razorpay';
-        await order.save();
+        const saved = await Order.findOneAndUpdate({ _id: order._id, 'paymentLinkLock.token': token },
+          { $set: { paymentLink, creditSale: Boolean(current.creditSale || current.paymentMethod === 'credit'), paymentMethod: 'razorpay' },
+            $unset: { paymentLinkLock: 1 } }, { new: true });
+        if (!saved) return response.status(409).json({ error: 'The sale changed while creating the link. Contact an administrator before retrying.' });
+        return response.status(201).json({ order: normalizeOrder(saved), paymentLink });
       } else {
         order.paymentLink = paymentLink;
+        if (order.paymentMethod === 'credit') order.creditSale = true;
         order.paymentMethod = 'razorpay';
         order.updatedAt = new Date().toISOString();
       }
       return response.status(201).json({ order: normalizeOrder(order), paymentLink });
     } catch (error) { return next(error); }
+    finally {
+      if (locked) {
+        if (context.dataSource === 'mongodb') {
+          try { await Order.updateOne({ _id: request.params.id, 'paymentLinkLock.token': token }, { $unset: { paymentLinkLock: 1 } }); }
+          catch (error) { console.error('Payment link lock release failed:', error.message); }
+        } else { demoLinkLocks.delete(request.params.id); if (context.demoOrders) {
+          const order = context.demoOrders.find(item => item.id === request.params.id);
+          if (order?.paymentLinkLock?.token === token) delete order.paymentLinkLock;
+        } }
+      }
+    }
   });
   
   app.get('/api/payment-links', requireAuth, requireInquiry, async (_request, response, next) => {
@@ -252,16 +353,13 @@ export function registerSystemRoutes(context) {
       if (!link?.id) return response.json({ received: true, ignored: true });
       const payableEvents = ['payment_link.paid', 'payment_link.partially_paid'];
       if (context.dataSource === 'mongodb') {
-        const order = await Order.findOne({ 'paymentLink.id': link.id });
+        const order = await Order.findOne({ 'paymentLink.id': link.id }).lean();
         if (order) {
-          order.paymentLink.status = String(link.status || (event === 'payment_link.paid' ? 'paid' : 'partially_paid'));
-          if (payableEvents.includes(event)) {
-            order.amountPaid = Math.min(Number(order.total || 0), Number(link.amount_paid || 0) / 100);
-            order.balanceDue = Math.max(0, Number(order.total || 0) - order.amountPaid);
-            order.paymentStatus = order.balanceDue === 0 ? 'paid' : order.amountPaid > 0 ? 'partial' : 'unpaid';
-            if (event === 'payment_link.paid') { order.paymentLink.lastFailureAt = null; order.paymentLink.lastFailureReason = ''; }
+          const applied = await applyVerifiedOrderPayment(order, link, event);
+          if (!applied && ['payment_link.cancelled', 'payment_link.expired'].includes(event) && link.status === event.split('.')[1]) {
+            await Order.updateOne({ _id: order._id, 'paymentLink.id': link.id, 'paymentLink.status': { $in: ['created', 'issued', 'partially_paid'] } },
+              { $set: { 'paymentLink.status': link.status } });
           }
-          await order.save();
         } else {
           const customLink = await PaymentLink.findOne({ razorpayId: link.id });
           if (!customLink) return response.json({ received: true, unmatched: true });
@@ -273,12 +371,10 @@ export function registerSystemRoutes(context) {
       } else {
         const order = context.demoOrders.find((item) => item.paymentLink?.id === link.id);
         if (order) {
-          order.paymentLink.status = String(link.status || (event === 'payment_link.paid' ? 'paid' : 'partially_paid'));
-          if (payableEvents.includes(event)) {
-            order.amountPaid = Math.min(Number(order.total || 0), Number(link.amount_paid || 0) / 100);
-            order.balanceDue = Math.max(0, Number(order.total || 0) - order.amountPaid);
-            order.paymentStatus = order.balanceDue === 0 ? 'paid' : order.amountPaid > 0 ? 'partial' : 'unpaid';
-            if (event === 'payment_link.paid') { order.paymentLink.lastFailureAt = null; order.paymentLink.lastFailureReason = ''; }
+          const applied = await applyVerifiedOrderPayment(order, link, event);
+          if (!applied && ['payment_link.cancelled', 'payment_link.expired'].includes(event) && link.status === event.split('.')[1]
+            && ['created', 'issued', 'partially_paid'].includes(order.paymentLink.status)) {
+            order.paymentLink.status = link.status;
           }
           order.updatedAt = new Date().toISOString();
         } else {

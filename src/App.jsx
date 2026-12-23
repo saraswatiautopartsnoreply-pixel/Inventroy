@@ -14,6 +14,7 @@ import { inventoryWarehouseStock } from './inventory-stock.js';
 import { parseProductCsv } from './csv';
 import { LocalFitmentContent } from './LocalFitment';
 import { InventoryAssistant } from './InventoryAssistant';
+import { CreditBuyersPage } from './CreditBuyers';
 import JsBarcode from 'jsbarcode';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
@@ -22,14 +23,14 @@ const NAV = [
   { id: 'OE mapping', icon: Link2, section: 'Stock' }, { id: 'Local Fitment', icon: CarFront, section: 'Stock' }, { id: 'VIN Decoder', icon: ScanLine, section: 'Stock' }, { id: 'Locations', icon: Warehouse, section: 'Stock' },
   { id: 'Import / export', icon: FileSpreadsheet, section: 'Stock' }, { id: 'Sticker labels', icon: Printer, section: 'Stock' },
   { id: 'Orders', icon: ClipboardList, section: 'Sales' }, { id: 'Packing', icon: PackageCheck, section: 'Sales' },
-  { id: 'Sales history', icon: ShoppingCart, section: 'Sales' }, { id: 'Payment Links', icon: Link2, section: 'Sales' }, { id: 'WooCommerce', icon: PlugZap, section: 'Sales' }, { id: 'Website Products', icon: Box, section: 'Sales', parent: 'WooCommerce' }, { id: 'Website Orders', icon: ClipboardList, section: 'Sales', parent: 'WooCommerce' }, { id: 'Car Check', icon: CarFront, section: 'Sales', parent: 'WooCommerce' },
+  { id: 'Sales history', icon: ShoppingCart, section: 'Sales' }, { id: 'Credit Buyer', icon: Users, section: 'Sales' }, { id: 'Payment Links', icon: Link2, section: 'Sales' }, { id: 'WooCommerce', icon: PlugZap, section: 'Sales' }, { id: 'Website Products', icon: Box, section: 'Sales', parent: 'WooCommerce' }, { id: 'Website Orders', icon: ClipboardList, section: 'Sales', parent: 'WooCommerce' }, { id: 'Car Check', icon: CarFront, section: 'Sales', parent: 'WooCommerce' },
   { id: 'Reports', icon: BarChart3, section: 'Admin' }, { id: 'Team', icon: Users, section: 'Admin' }, { id: 'Activity', icon: Clock3, section: 'Admin' }, { id: 'System settings', icon: Settings2, section: 'Admin' },
 ];
 const pageSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const pageFromHash = () => NAV.find(({ id }) => pageSlug(id) === window.location.hash.slice(1))?.id || 'Overview';
 const allowedPageFor = (page, user) => user?.role === 'Packer'
   ? ['Orders', 'Packing', 'Inventory assistant'].includes(page) ? page : 'Packing'
-  : user?.role !== 'Admin' && ['Team', 'Activity', 'System settings'].includes(page) ? 'Overview' : page;
+  : (page === 'Credit Buyer' && !canInquire(user)) || (user?.role !== 'Admin' && ['Team', 'Activity', 'System settings'].includes(page)) ? 'Overview' : page;
 const ROLE_PERMISSIONS = {
   Admin: { edit: true, sell: true, team: true }, 'Store Manager': { edit: true, sell: true, team: false }, 'Sales Person': { edit: false, sell: true, team: false }, Packer: { edit: false, sell: false, team: false },
 };
@@ -939,6 +940,7 @@ function App() {
         {page === 'Packing' && <><PackerAlerts user={currentUser} /><OrdersPage orders={orders.filter((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status))} canCreate={false} packingOnly user={currentUser} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPhotos={setPhotoOrder} /></>}
         {page === 'Inventory assistant' && <InventoryAssistant api={api} user={currentUser} />}
         {page === 'Sales history' && <SalesHistoryPage orders={orders} onInvoice={setInvoiceOrder} />}
+        {page === 'Credit Buyer' && canInquire(currentUser) && <CreditBuyersPage api={api} />}
         {page === 'Payment Links' && canInquire(currentUser) && <PaymentLinksPage links={paymentLinks} loading={paymentLinksLoading} saving={paymentLinksSaving} razorpay={razorpayStatus} onCreate={createCustomPaymentLink} onRefresh={refreshCustomPaymentLinks} />}
         {page === 'Website Orders' && canInquire(currentUser) && <WebsiteOrdersPage orders={orders.filter((order) => order.source === 'woocommerce')} busy={busy} connected={wooStatus?.connected} onImport={importWebsiteOrders} onAssign={assignWebsiteOrder} onWhatsApp={(order, kind) => setWhatsAppDraft({ order, kind })} />}
         {page === 'Car Check' && canInquire(currentUser) && <CarCheckPage connected={wooStatus?.connected} />}
@@ -957,7 +959,7 @@ function App() {
     {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
     {paymentLinkData && <PaymentLinkModal data={paymentLinkData} onClose={() => setPaymentLinkData(null)} />}
     {photoOrder && <PackingPhotosModal order={photoOrder} user={currentUser} onClose={() => setPhotoOrder(null)} />}
-    {canSell && page !== 'Inventory assistant' && <button type="button" className={`floating-cart ${page === 'Inventory' ? 'floating-cart-inventory' : ''} ${cartItems.length ? 'has-items' : ''}`} onClick={() => setCartOpen(true)} aria-label={`Open cart, ${cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)} items`}><ShoppingCart size={21} /><span>Cart</span><b>{cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</b></button>}
+    {canSell && !['Inventory assistant', 'Credit Buyer'].includes(page) && <button type="button" className={`floating-cart ${page === 'Inventory' ? 'floating-cart-inventory' : ''} ${cartItems.length ? 'has-items' : ''}`} onClick={() => setCartOpen(true)} aria-label={`Open cart, ${cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)} items`}><ShoppingCart size={21} /><span>Cart</span><b>{cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</b></button>}
     {cartOpen && <ShoppingCartModal items={cartItems} warehouse={currentUser.role === 'Store Manager' ? currentUser.warehouse : 'all'} onClose={() => setCartOpen(false)} onQuantity={updateCartQuantity} onRemove={removeCartItem} onCheckout={openCartCheckout} />}
     {teamDraft && <Modal title="Add team member" onClose={() => { setTeamDraft(null); setTeamError(''); }}><TeamForm user={teamDraft} error={teamError} onCancel={() => { setTeamDraft(null); setTeamError(''); }} onSave={addTeamMember} /></Modal>}
     {passkeyManagerOpen && <PasskeyManagerModal onClose={() => setPasskeyManagerOpen(false)} />}
@@ -1305,6 +1307,8 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
   const [customerName, setCustomerName] = useState('Walk-in customer');
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [creditDueDate, setCreditDueDate] = useState('');
   const [packerId, setPackerId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [salePrice, setSalePrice] = useState(product.price ? String(product.price) : '');
@@ -1327,7 +1331,7 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
     if (salePrice === '') { setError('Enter a sale price.'); return; }
     if (numericPrice === 0 && !complimentarySale) { setError('Check complimentary sale to sell this product for ₹0.'); return; }
     setSaving(true);
-    try { await onSave({ warehouse, customer: { name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim() }, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, gstRate, complimentarySale, updateCatalogPrice }], paymentMethod, amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) }); }
+    try { await onSave({ warehouse, customer: { name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim(), phone: customerPhone.trim() }, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, gstRate, complimentarySale, updateCatalogPrice }], paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) }); }
     catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
   };
@@ -1351,7 +1355,8 @@ function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesR
       <PricingHistoryPanel data={pricingHistory} />
       <div className="quick-sale-grid"><label className="field"><span>Warehouse</span><select value={warehouse} onChange={(event) => { const selected = event.target.value; setWarehouse(selected); setPackerId(''); setQuantity(salesRequest ? quantity : Math.min(quantity, availableFor(product, selected) || 1)); if (!salesRequest) onWarehouseChange(selected); }}>{warehouseOptions.map((location) => <option key={location.code} value={location.code} disabled={!salesRequest && !allowZeroStockSales && !stockLocations.some((entry) => entry.warehouse === location.code)}>{location.code} · {location.name} ({availableFor(product, location.code)} available)</option>)}</select></label><label className="field"><span>Quantity ({product.unit || 'PCS'})</span><input type="number" min="1" max={salesRequest || allowZeroStockSales ? undefined : available} value={quantity} onChange={(event) => setQuantity(salesRequest || allowZeroStockSales ? Math.max(1, Number(event.target.value) || 1) : Math.min(available || 1, Math.max(1, Number(event.target.value) || 1)))} /></label></div>
       {!salesRequest && <label className="field"><span>Packer ID</span><select required value={packerId} disabled={loading || !packers.length} onChange={(event) => setPackerId(event.target.value)}><option value="">{loading ? 'Loading packers…' : 'Select a packer'}</option>{packers.map((packer) => <option key={packer.id} value={packer.id}>{packer.name} · {packer.id}</option>)}</select></label>}
-      <label className="field"><span>Payment</span><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
+      <label className="field"><span>Payment</span><select value={paymentMethod} onChange={(event) => { setPaymentMethod(event.target.value); if (event.target.value === 'credit' && /^walk[ -]?in customer$/i.test(customerName.trim())) setCustomerName(''); }}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
+      {paymentMethod === 'credit' && <><label className="field"><span>Buyer phone <small>Optional</small></span><input type="tel" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="Contact number" maxLength={40} /></label><label className="field"><span>Payment due date <small>Optional</small></span><input type="date" value={creditDueDate} onChange={event => setCreditDueDate(event.target.value)} /></label><p className="helper-text">This sale will appear in Credit Buyer for payment tracking.</p></>}
       <div className="quick-sale-total"><span>GST ({gstRate}%) · {gstIncluded ? 'included' : 'added'}</span><small>{fmt(taxAmount)} · {available} available at {warehouse}</small><strong>Total due {fmt(total)}</strong></div>
       {!salesRequest && !packers.length && !loading && <p className="form-error">No approved packers are assigned to {warehouse}. Ask an admin to approve a packer at this warehouse.</p>}
       {salesRequest ? <p className="order-stock-warning">This request goes to {warehouse} for manager approval. Warehouse stock will not change until it is approved.</p> : available < quantity && (allowZeroStockSales ? <p className="order-stock-warning">{Math.max(0, quantity - available)} {product.unit || 'PCS'} will be recorded as a warehouse backorder.</p> : <p className="form-error">{unassignedStock > 0 ? `${unassignedStock} units have no warehouse assigned. Assign them to a warehouse before selling.` : 'This product does not have enough available stock at the selected warehouse.'}</p>)}
@@ -1406,6 +1411,7 @@ function CreateOrderModal({ products, cartItems = [], packers, loading, initialW
   const [warehouse, setWarehouse] = useState(initialWarehouse);
   const [packerId, setPackerId] = useState('');
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '', address: '', gstin: '' });
+  const [creditDueDate, setCreditDueDate] = useState('');
   const warehouseOptions = user?.role === 'Store Manager' ? warehouses.filter((location) => location.code === user.warehouse) : warehouses;
   const [items, setItems] = useState(() => cartItems.length ? cartItems.map(({ product, quantity }) => ({ sku: product.sku, quantity, unitPrice: product.price || 0, priceIncludesGst: Boolean(product.priceIncludesGst), gstRate: productGstRate(product.gstRate), complimentarySale: false, updateCatalogPrice: false })) : [{ sku: '', quantity: 1, unitPrice: 0, priceIncludesGst: false, gstRate: 18, complimentarySale: false, updateCatalogPrice: false }]);
   const [discountAmount, setDiscountAmount] = useState(0); const [shippingAmount, setShippingAmount] = useState(0); const [paymentMethod, setPaymentMethod] = useState('cash'); const [amountPaid, setAmountPaid] = useState(''); const [priceHistory, setPriceHistory] = useState({}); const [error, setError] = useState(''); const [saving, setSaving] = useState(false);
@@ -1419,7 +1425,7 @@ function CreateOrderModal({ products, cartItems = [], packers, loading, initialW
   const hasUnmarkedZeroPrice = items.some((item) => Number(item.unitPrice) === 0 && !item.complimentarySale);
   const hasInvalidComplimentary = items.some((item) => Number(item.unitPrice) > 0 && item.complimentarySale);
 
-  const submit = async (event) => { event.preventDefault(); setError(''); if (hasUnmarkedZeroPrice) { setError('Check complimentary sale for every item priced at zero.'); return; } if (hasInvalidComplimentary) { setError('Complimentary sale can only be selected for an item priced at zero.'); return; } setSaving(true); try { await onSave({ warehouse, ...(salesRequest ? {} : { packerId }), customer, items: items.map((item) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })), discountAmount: Number(discountAmount), shippingAmount: Number(shippingAmount), paymentMethod, amountPaid: amountPaid === '' ? undefined : Number(amountPaid) }); } catch (failure) { setError(failure.message); } finally { setSaving(false); } };
+  const submit = async (event) => { event.preventDefault(); setError(''); if (hasUnmarkedZeroPrice) { setError('Check complimentary sale for every item priced at zero.'); return; } if (hasInvalidComplimentary) { setError('Complimentary sale can only be selected for an item priced at zero.'); return; } setSaving(true); try { await onSave({ warehouse, ...(salesRequest ? {} : { packerId }), customer, items: items.map((item) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })), discountAmount: Number(discountAmount), shippingAmount: Number(shippingAmount), paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: amountPaid === '' ? undefined : Number(amountPaid) }); } catch (failure) { setError(failure.message); } finally { setSaving(false); } };
   return <Modal title={salesRequest ? 'Build sale cart' : 'New sale / cart'} onClose={onClose} wide>
     <form className="product-form order-form" onSubmit={submit}>
       <div className="form-grid">
@@ -1432,8 +1438,9 @@ function CreateOrderModal({ products, cartItems = [], packers, loading, initialW
         <label className="field"><span>GSTIN</span><input value={customer.gstin} onChange={(event) => setCustomer({ ...customer, gstin: event.target.value.toUpperCase() })} placeholder="Optional" /></label>
         <label className="field"><span>Discount</span><input type="number" min="0" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value)} /></label>
         <label className="field"><span>Shipping</span><input type="number" min="0" value={shippingAmount} onChange={(event) => setShippingAmount(event.target.value)} /></label>
-        <label className="field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
-        <label className="field"><span>Amount paid <small>Leave blank for full payment</small></span><input type="number" min="0" value={amountPaid} onChange={(event) => setAmountPaid(event.target.value)} placeholder={['credit', 'razorpay'].includes(paymentMethod) ? '0 for unpaid' : fmt(total)} /></label>
+        <label className="field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => { setPaymentMethod(event.target.value); setAmountPaid(''); }}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
+        <label className="field"><span>Amount paid <small>{['credit', 'razorpay'].includes(paymentMethod) ? 'Leave blank for unpaid' : 'Leave blank for full payment'}</small></span><input type="number" min="0" step="0.01" value={amountPaid} onChange={(event) => setAmountPaid(event.target.value)} placeholder={['credit', 'razorpay'].includes(paymentMethod) ? '0 for unpaid' : fmt(total)} /></label>
+        {paymentMethod === 'credit' && <label className="field"><span>Payment due date <small>Optional</small></span><input type="date" value={creditDueDate} onChange={event => setCreditDueDate(event.target.value)} /></label>}
       </div>
       {!salesRequest && !packers.length && !loading && <p className="form-error">No approved packers are assigned to {warehouse}. An admin must approve a packer for this warehouse before the sale can be created.</p>}
       {salesRequest && <p className="order-stock-warning">Send this cart to {warehouse} for item by item review. Each approved item reduces stock immediately. Packing starts after every item has been reviewed.</p>}

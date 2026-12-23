@@ -1,5 +1,6 @@
 import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '../../shared/gst.js';
 import { salesWindow } from '../services/sales-window.js';
+import { validCreditDate } from '../services/credit-buyers.js';
 export function registerSalesRoutes(context) {
   const {
     ActivityEvent,
@@ -220,6 +221,10 @@ export function registerSalesRoutes(context) {
 
       const shippingAmount = Math.max(0, Number(request.body.shippingAmount || 0));
       const paymentMethod = ['cash', 'card', 'upi', 'bank_transfer', 'credit', 'razorpay'].includes(request.body.paymentMethod) ? request.body.paymentMethod : 'cash';
+      const creditDueDate = paymentMethod === 'credit' ? String(request.body.creditDueDate || '') : '';
+      if (paymentMethod === 'credit' && (!validCreditDate(creditDueDate) || !customer.name || /^walk[ -]?in customer$/i.test(customer.name))) {
+        return response.status(400).json({ error: 'Enter the credit buyer’s name and a valid due date if provided.' });
+      }
       const requestedPacker = String(request.body.packerId || '').trim();
       let packer = null;
       if (!salesRequest && !requestedPacker) return response.status(400).json({ error: 'Assign this order to an approved packer at the selected warehouse.' });
@@ -255,9 +260,17 @@ export function registerSalesRoutes(context) {
       }
       const { subtotal, discountAmount, taxRate, taxAmount, total, lineTaxAmounts } = calculateGstTotals(orderItems, request.body.discountAmount, shippingAmount);
       orderItems.forEach((item, index) => { item.gstAmount = lineTaxAmounts[index]; });
+      if (paymentMethod === 'credit' && request.body.amountPaid != null) {
+        const initialPayment = Number(request.body.amountPaid);
+        if (!Number.isFinite(initialPayment) || initialPayment < 0 || initialPayment > total
+          || Math.abs(initialPayment * 100 - Math.round(initialPayment * 100)) > 0.000001) {
+          return response.status(400).json({ error: 'Enter a valid initial payment between zero and the order total.' });
+        }
+      }
       const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
+      if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {
           const [saved] = await Order.create([order]);

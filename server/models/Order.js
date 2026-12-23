@@ -40,10 +40,20 @@ const orderSchema = new mongoose.Schema({
   taxAmount: { type: Number, min: 0, default: 0 },
   total: { type: Number, required: true, min: 0 },
   paymentMethod: { type: String, enum: ['cash', 'card', 'upi', 'bank_transfer', 'credit', 'razorpay', 'woocommerce'], default: 'cash' },
-  paymentLink: { id: { type: String, default: '' }, url: { type: String, default: '' }, status: { type: String, default: '' }, amountPaise: { type: Number, min: 0, default: 0 }, failedAttempts: { type: Number, min: 0, default: 0 }, failedPaymentIds: { type: [String], default: [] }, lastFailureAt: { type: Date, default: null }, lastFailureReason: { type: String, default: '' }, createdAt: Date },
+  paymentLink: { id: { type: String, default: '' }, url: { type: String, default: '' }, status: { type: String, default: '' }, amountPaise: { type: Number, min: 0, default: 0 }, basePaid: { type: Number, min: 0, default: 0 }, failedAttempts: { type: Number, min: 0, default: 0 }, failedPaymentIds: { type: [String], default: [] }, lastFailureAt: { type: Date, default: null }, lastFailureReason: { type: String, default: '' }, createdAt: Date },
+  paymentLinkLock: { token: { type: String, select: false }, until: { type: Date, select: false } },
   paymentStatus: { type: String, enum: ['unpaid', 'partial', 'paid', 'refunded'], default: 'unpaid' },
   amountPaid: { type: Number, min: 0, default: 0 },
   balanceDue: { type: Number, min: 0, default: 0 },
+  creditSale: { type: Boolean, default: false },
+  creditDueDate: { type: String, default: '' },
+  creditPayments: [{
+    amount: { type: Number, min: 0, required: true },
+    method: { type: String, enum: ['cash', 'card', 'upi', 'bank_transfer', 'razorpay'], required: true },
+    reference: { type: String, maxlength: 200, default: '' },
+    receivedById: String, receivedByName: String,
+    receivedAt: { type: Date, default: Date.now },
+  }],
   status: { type: String, enum: ['pending_approval', 'rejected', 'ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed', 'cancelled'], default: 'ready_to_pack', index: true },
   assignedTo: { type: String, default: '' },
   assignedName: { type: String, default: '' },
@@ -63,6 +73,8 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ creditSale: 1, createdAt: -1 });
+orderSchema.index({ paymentMethod: 1, createdAt: -1 });
 orderSchema.index({ 'items.productId': 1, createdAt: -1 });
 
 export const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);
