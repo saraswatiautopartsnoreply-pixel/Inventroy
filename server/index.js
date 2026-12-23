@@ -6,6 +6,7 @@ import { registerInventoryRoutes } from './routes/inventory.js';
 import { registerFitmentRoutes } from './routes/fitment.js';
 import { registerLocalFitmentRoutes } from './routes/local-fitment.js';
 import { invalidateFitmentSearchCache } from './services/fitment-search.js';
+import { findSparetoImage as findSparetoProductImage } from './services/spareto-image.js';
 import { BoundedCache } from './services/search-cache.js';
 import { registerProductManagementRoutes } from './routes/product-management.js';
 import { registerSalesRoutes } from './routes/sales.js';
@@ -1065,27 +1066,6 @@ async function findWooProductImage(product) {
       : normalizeSearchValue(item.sku) === normalizedSku);
     const image = matched?.images?.[0];
     return image?.src ? { src: String(image.src), alt: String(image.alt || matched.name || `${product.brand} ${product.sku}`), productUrl: String(matched.permalink || ''), source: 'WooCommerce' } : null;
-  } catch { return null; }
-}
-
-async function findSparetoProductImage(product) {
-  // Use a verified catalog listing only for MEYLE air filters; validate the exact SKU in the page before using its image.
-  if (!/^MEYLE$/i.test(String(product.brand || '').trim()) || !/air\s*filter/i.test(String(product.category || ''))) return null;
-  const skuPath = encodeURIComponent(String(product.sku || '').trim());
-  const listingUrl = `https://spareto.com/products/meyle-air-filter/${skuPath}`;
-  try {
-    const page = await fetch(listingUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SaraswatiInventory/1.0)', Accept: 'text/html' }, signal: AbortSignal.timeout(10_000) });
-    if (!page.ok || !/text\/html/i.test(page.headers.get('content-type') || '')) return null;
-    const html = (await page.text()).slice(0, 1_000_000);
-    const pageText = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
-    if (!pageText.toLocaleLowerCase().includes(String(product.sku || '').replace(/\s+/g, '').toLocaleLowerCase())
-      && !normalizeSearchValue(pageText).includes(normalizeSearchValue(product.sku))) return null;
-    const imageMeta = [...html.matchAll(/<meta\b[^>]*>/gi)].map((match) => match[0]).find((tag) => /property\s*=\s*['"]og:image['"]/i.test(tag));
-    const imageMatch = imageMeta?.match(/content\s*=\s*['"]([^'"]+)/i);
-    if (!imageMatch?.[1]) return null;
-    const imageUrl = new URL(imageMatch[1], listingUrl);
-    if (imageUrl.protocol !== 'https:' || !/(^|\.)spareto\.com$/i.test(imageUrl.hostname)) return null;
-    return { src: imageUrl.toString(), alt: `${product.brand} ${product.sku} product photo`, productUrl: listingUrl, source: 'Spareto' };
   } catch { return null; }
 }
 

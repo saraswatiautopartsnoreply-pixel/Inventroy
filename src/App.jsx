@@ -1,3 +1,4 @@
+import { splitOeNumbers } from '../shared/oe-numbers.js';
 import { calculateGstTotals, DEFAULT_GST_RATE, lineGstAmounts, productGstRate } from '../shared/gst.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -105,14 +106,39 @@ function Modal({ title, onClose, children, wide = false, className = '' }) {
   return createPortal(<div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && openModals.at(-1) === modalId.current && onClose()}><section className={`modal ${wide ? 'modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><div><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button></header>{children}</section></div>, document.body);
 }
 
-function FitmentResearchModal({ research, onClose }) {
-  const { product, loading, error, result } = research;
-  return <Modal title="AI fitment research" onClose={onClose} wide className="fitment-research-modal">
-    <div className="fitment-research-content">
-      <div className="fitment-research-product"><div className="fitment-product-image">{product.image?.src ? <img src={product.image.src} alt={product.image.alt || `${product.brand} ${product.sku}`} loading="lazy" /> : <Box size={20} aria-label="No website product image linked" />}</div><div><strong>{product.brand} {product.sku}</strong><span>{product.oe?.length ? `OE: ${product.oe.join(', ')}` : product.category || 'Vehicle compatibility lookup'}</span>{product.image?.source && product.image.productUrl && <small><a href={product.image.productUrl} target="_blank" rel="noreferrer">Product photo from {product.image.source}</a></small>}{!product.image?.src && <small>No confirmed product photo is linked.</small>}</div></div>
-      {loading ? <div className="fitment-research-state"><Activity size={20} /><strong>Searching sources and reviewing fitment evidence…</strong><span>This can take a few seconds.</span></div>
-        : error ? <div className="fitment-research-error" role="alert">{error}</div>
-          : result ? <>
+function startFitmentResearch(product, requestRef, setResearch) {
+  const runId = ++requestRef.current.runId;
+  requestRef.current.busy = false;
+  const numbers = splitOeNumbers(product.oe);
+  const groups = (numbers.length ? numbers : [null]).map(oe => ({ oe, loading: false, error: '', result: null }));
+  setResearch({ product, groups, runId });
+}
+
+async function checkFitmentNumber(research, index, requestRef, setResearch) {
+  const { product, runId, groups } = research;
+  if (requestRef.current.busy || requestRef.current.runId !== runId || !groups[index]) return;
+  requestRef.current.busy = true;
+  const update = changes => {
+    if (requestRef.current.runId === runId) setResearch(old => old?.runId === runId ? {
+      ...old, groups: old.groups.map((group, position) => position === index ? { ...group, ...changes } : group),
+    } : old);
+  };
+  const group = groups[index];
+  update({ loading: true, error: '' });
+  try {
+    const result = await api(`/products/${encodeURIComponent(product.id)}/fitment-research`, {
+      method: 'POST', body: JSON.stringify({ oe: group.oe, includeImage: false, refresh: Boolean(group.result || group.error) }),
+    });
+    update({ loading: false, error: '', result });
+  } catch (failure) {
+    update({ loading: false, error: failure.message || 'Research failed. Please retry.' });
+  } finally {
+    if (requestRef.current.runId === runId) requestRef.current.busy = false;
+  }
+}
+
+function FitmentResearchResult({ result }) {
+  return <>
             <div className="fitment-research-summary">{result.summary}</div>
             {result.fitments?.length ? <div className="fitment-research-list">{result.fitments.map((item, index) => <article className="fitment-research-row" key={`${item.vehicle}-${item.years}-${index}`}>
               <div className="fitment-research-row-head"><strong>{item.vehicle}</strong><span className={`fitment-evidence-badge ${item.status}`}>{item.status === 'confirmed' ? 'Source-confirmed' : 'Possible · verify'}</span></div>
@@ -120,10 +146,40 @@ function FitmentResearchModal({ research, onClose }) {
               {(item.partReference || item.matchBasis === 'cross-reference') && <div className="fitment-research-meta">Source part: {item.partReference || 'not identified'}{item.matchBasis === 'cross-reference' ? ' · cross-reference; verify before use' : ''}</div>}
               {item.evidence && <p>{item.evidence}</p>}
               {!!item.sourceIds?.length && <div className="fitment-source-links">{item.sourceIds.map((sourceId) => { const source = result.sources?.find((itemSource) => itemSource.id === sourceId); return source && <a key={sourceId} href={source.url} target="_blank" rel="noreferrer">Source {sourceId}: {source.title}</a>; })}</div>}
-            </article>)}</div> : <div className="fitment-research-state"><Search size={20} /><strong>No sourced vehicle applications found</strong><span>Search tried the SKU, a punctuation-free SKU, and OE numbers separately. Available sources did not explicitly connect this part or a documented cross-reference to a vehicle.</span></div>}
+            </article>)}</div> : <div className="fitment-research-state"><Search size={20} /><strong>No sourced vehicle applications found</strong><span>The available sources did not explicitly connect this number or a documented cross-reference to a vehicle.</span></div>}
             {!!result.sources?.length && <details className="fitment-all-sources"><summary>All sources ({result.sources.length})</summary><ol>{result.sources.map((source) => <li key={source.id}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol></details>}
             <div className="fitment-research-disclaimer">AI research can be wrong. Verify fitment with the part manufacturer or an authoritative catalog before confirming compatibility.{result.cached ? ' This report is cached for up to 12 hours.' : ''}</div>
-          </> : null}
+          </>;
+}
+
+function FitmentResearchModal({ research, onClose, onCheck }) {
+  const { product, groups } = research;
+  const [photoAttempt, setPhotoAttempt] = useState(0);
+  const [photo, setPhoto] = useState({ status: 'loading', image: null });
+  useEffect(() => {
+    let active = true;
+    setPhoto({ status: 'loading', image: null });
+    api(`/products/${encodeURIComponent(product.id)}/research-image`, { method: 'POST', body: JSON.stringify({ refresh: photoAttempt > 0 }) })
+      .then(result => { if (active) setPhoto({ status: result.image?.src ? 'ready' : 'missing', image: result.image || null }); })
+      .catch(() => { if (active) setPhoto({ status: 'missing', image: null }); });
+    return () => { active = false; };
+  }, [product.id, photoAttempt]);
+  const image = photo.image;
+  const completed = groups.filter(group => group.result).length;
+  const searching = groups.some(group => group.loading);
+  return <Modal title="AI fitment research" onClose={onClose} wide className="fitment-research-modal">
+    <div className="fitment-research-content">
+      <div className="fitment-research-product"><div className="fitment-product-image">{image?.src ? <img src={image.src} alt={image.alt || `${product.brand} ${product.sku}`} onError={() => setPhoto({ status: 'missing', image: null })} /> : <Box size={20} aria-label="Product photo unavailable" />}</div><div><strong>{product.brand} {product.sku}</strong><span>{groups.length && groups[0].oe ? `${groups.length} OE number${groups.length === 1 ? '' : 's'} · searched separately` : 'Vehicle compatibility lookup'}</span>{image?.source && image.productUrl && <small><a href={image.productUrl} target="_blank" rel="noreferrer">Product photo from {image.source}</a></small>}{photo.status === 'loading' && <small>Loading product photo…</small>}{photo.status === 'missing' && <small>Product photo unavailable. <button type="button" className="text-button" onClick={() => setPhotoAttempt(value => value + 1)}>Retry photo</button> | <a href={"https://spareto.com/products?" + new URLSearchParams({ keywords: product.sku, brand_match: "1" })} target="_blank" rel="noreferrer">Search Spareto by SKU</a></small>}</div></div>
+      <div className="fitment-research-progress" role="status">{completed} of {groups.length} results checked · Select a number to search.</div>
+      {groups.map((group, index) => <article className="fitment-research-group" key={group.oe || 'sku'}>
+        <header className="fitment-group-header"><strong>{group.oe ? `OE: ${group.oe}` : `SKU: ${product.sku}`}</strong><span>{group.loading ? 'Searching…' : group.error ? 'Search failed' : group.result ? 'Complete' : 'Not checked'}</span>
+          <button type="button" className="button button-quiet button-small" disabled={searching} onClick={() => onCheck(index)}>{group.loading ? 'Searching…' : group.error ? 'Retry' : group.result ? 'Search again' : 'Check'}</button>
+        </header>
+        {group.error && <div className="fitment-research-group-body"><div className="fitment-research-error" role="alert">{group.error}</div></div>}
+        {group.result && <details className="fitment-group-result" open><summary><span className="fitment-group-expand">View result</span><span className="fitment-group-collapse">Hide result</span><ChevronDown size={16} /></summary>
+          <div className="fitment-research-group-body"><FitmentResearchResult result={group.result} /></div>
+        </details>}
+      </article>)}
     </div>
   </Modal>;
 }
@@ -209,7 +265,7 @@ function ProductForm({ product, racks, user, onClose, onSave }) {
 function AlternativesModal({ product, products, loading, error, onClose, onSell, onAddToCart, canSell, allowZeroStockSales, onEdit, onDelete, onPrintLabel, onLocalFitment, canViewFitment }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
-  const fitmentRequestRef = useRef(0);
+  const fitmentRequestRef = useRef({ runId: 0, busy: false });
   useEffect(() => {
     if (!contextMenu) return undefined;
     const close = (event) => { if (event.type === 'keydown' && event.key !== 'Escape') return; setContextMenu(null); };
@@ -223,16 +279,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product: part, x, y });
   };
-  const searchFitment = async (part) => {
-    const requestId = ++fitmentRequestRef.current;
-    setFitmentResearch({ product: part, loading: true, error: '', result: null });
-    try {
-      const result = await api(`/products/${encodeURIComponent(part.id)}/fitment-research`, { method: 'POST', body: '{}' });
-      if (requestId === fitmentRequestRef.current) setFitmentResearch({ product: part, loading: false, error: '', result });
-    } catch (failure) {
-      if (requestId === fitmentRequestRef.current) setFitmentResearch({ product: part, loading: false, error: failure.message, result: null });
-    }
-  };
+  const searchFitment = part => startFitmentResearch(part, fitmentRequestRef, setFitmentResearch);
   const alternatives = [...new Map([product, ...products.filter((item) => item.id !== product.id)].map((item) => [item.id, item])).values()];
   return <><Modal title="OE number alternatives" onClose={onClose} wide>
     <div className="oe-modal-intro"><div className="oe-symbol"><Link2 size={19} /></div><div><strong>{productDisplayName(product)}</strong><p>Matching OE number{product.oe.length === 1 ? '' : 's'}: {product.oe.join(' · ') || 'None added'}</p>{canSell && <button className="button button-primary button-small" onClick={() => onAddToCart(product)}><ShoppingCart size={14} /> Add to cart</button>}{canViewFitment && <button className="button button-quiet button-small" onClick={() => { onClose(); onLocalFitment(product); }}><CarFront size={14} /> Local Fitment</button>}</div></div>
@@ -250,7 +297,7 @@ function AlternativesModal({ product, products, loading, error, onClose, onSell,
       </div>;
     })}</> : <div className="empty-state"><Link2 size={22} /><strong>No alternatives yet</strong><span>Add the same OE number to another product to link them.</span></div>}</div>
     <footer className="modal-actions"><span className="helper-text">Prices and availability update with inventory.</span><button className="button button-primary" onClick={onClose}>Done</button></footer>
-  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onLocalFitment(part); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</>;
+  </Modal>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onLocalFitment(part); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); searchFitment(part); }}><Search size={15} /> AI fitment research</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onPrintLabel(part); }}><Printer size={15} /> Print product label</button><button role="menuitem" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onEdit(part); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const part = contextMenu.product; setContextMenu(null); onClose(); onDelete(part); }}><Trash2 size={15} /> Delete product</button></div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onCheck={index => checkFitmentNumber(fitmentResearch, index, fitmentRequestRef, setFitmentResearch)} onClose={() => { fitmentRequestRef.current.runId += 1; fitmentRequestRef.current.busy = false; setFitmentResearch(null); }} />}</>;
 }
 function PasskeyManagerModal({ onClose }) {
   const [passkeys, setPasskeys] = useState([]);
@@ -919,7 +966,7 @@ function App() {
 function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canViewFitment, onLocalFitment, canSell, allowZeroStockSales, page, pageSize, total, loading, localSearch, onPageChange, searching, onEdit, onAlternatives, onSell, onAddToCart, onDelete, onPrintLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [fitmentResearch, setFitmentResearch] = useState(null);
-  const fitmentRequestRef = useRef(0);
+  const fitmentRequestRef = useRef({ runId: 0, busy: false });
   useEffect(() => {
     if (!contextMenu) return undefined;
     const close = (event) => { if (event.type === 'keydown' && event.key !== 'Escape') return; setContextMenu(null); };
@@ -934,16 +981,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canVi
     const y = event.clientY + height + gap <= window.innerHeight ? event.clientY + gap : Math.max(8, event.clientY - height - gap);
     setContextMenu({ product, x, y });
   };
-  const searchFitment = async (product) => {
-    const requestId = ++fitmentRequestRef.current;
-    setFitmentResearch({ product, loading: true, error: '', result: null });
-    try {
-      const result = await api(`/products/${encodeURIComponent(product.id)}/fitment-research`, { method: 'POST', body: '{}' });
-      if (requestId === fitmentRequestRef.current) setFitmentResearch({ product, loading: false, error: '', result });
-    } catch (failure) {
-      if (requestId === fitmentRequestRef.current) setFitmentResearch({ product, loading: false, error: failure.message, result: null });
-    }
-  };
+  const searchFitment = product => startFitmentResearch(product, fitmentRequestRef, setFitmentResearch);
   return <section className="table-region"><div className="table-scroll"><table className="inventory-table"><colgroup><col className="inventory-col-product" /><col className="inventory-col-sku" /><col className="inventory-col-oe" /><col className="inventory-col-brand" /><col className="inventory-col-category" /><col className="inventory-col-stock" /><col className="inventory-col-actions" /></colgroup><thead><tr><th>Product</th><th>SKU</th><th>OE</th><th>Brand</th><th>Category</th><th>Stock by warehouse</th><th>Action</th></tr></thead><tbody>{products.map((product) => {
     const qty = product.locations.filter((location) => warehouseFilter === 'all' || location.warehouse === warehouseFilter).reduce((sum, location) => sum + Number(location.qty || 0) - Number(location.reserved || 0), 0);
     const displayName = productDisplayName(product);
@@ -951,7 +989,7 @@ function InventoryTable({ products, allProducts, warehouseFilter, canEdit, canVi
       <td className="product-cell"><button className="product-name" onClick={(event) => { event.stopPropagation(); onAlternatives(product, allProducts); }} title="View OE alternatives">{displayName}</button></td>
       <td className="mono sku-cell" title={product.sku}>{product.sku || '—'}</td><td className="mono oe-value" title={product.oe.join(', ')}>{product.oe.join(', ') || '—'}</td><td className="brand-cell" title={product.brand}>{product.brand || '—'}</td><td className="category-cell" title={product.category || ''}>{product.category || 'Uncategorised'}</td><td className="warehouse-stock-cell"><WarehouseStock product={product} warehouseFilter={warehouseFilter} /></td>
     <td className="inventory-actions">{canSell && <><button className="row-action cart-row-action" onClick={(event) => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={15} /></button><button className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={(event) => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}><span>Sell</span></button></>}</td></tr>;
-  })}{!products.length && <tr><td className="no-results" colSpan="7">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onLocalFitment(product); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button>{canEdit && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>}{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onClose={() => { fitmentRequestRef.current += 1; setFitmentResearch(null); }} />}</section>;
+  })}{!products.length && <tr><td className="no-results" colSpan="7">{loading ? <><strong>Searching products…</strong><span>Please wait for matching products.</span></> : <><Search size={20} /><strong>No matching products</strong><span>Try a different SKU, OE number, barcode or warehouse filter.</span></>}</td></tr>}</tbody></table></div><footer className="table-footer"><span>{localSearch ? 'Showing matches from this page; full catalog search is temporarily unavailable.' : <>Showing <strong>{total ? ((page - 1) * pageSize + 1).toLocaleString('en-IN') + ' to ' + Math.min(page * pageSize, total).toLocaleString('en-IN') : '0'}</strong> of <strong>{total.toLocaleString('en-IN')}</strong> products{searching ? ' matching search' : ''}</>}</span><div className="pagination"><button className="page-arrow" disabled={page <= 1 || localSearch || loading} aria-label="Previous page" onClick={() => onPageChange((value) => Math.max(1, value - 1))}><ChevronLeft size={17} /></button><button className="page-current">{page}</button><button className="page-arrow" disabled={page * pageSize >= total || localSearch || loading} aria-label="Next page" onClick={() => onPageChange((value) => value + 1)}><ChevronRight size={17} /></button></div></footer>{contextMenu && createPortal(<div className="inventory-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu" onClick={(event) => event.stopPropagation()}>{canViewFitment && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onLocalFitment(product); }}><CarFront size={15} /> Local Fitment</button>}<button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); searchFitment(product); }}><Search size={15} /> AI fitment research</button>{canEdit && <button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onPrintLabel(product); }}><Printer size={15} /> Print product label</button>}{canEdit && <><button role="menuitem" onClick={() => { const product = contextMenu.product; setContextMenu(null); onEdit(product); }}><FileSpreadsheet size={15} /> Edit product</button><button role="menuitem" className="context-delete" onClick={() => { const product = contextMenu.product; setContextMenu(null); onDelete(product); }}><Trash2 size={15} /> Delete product</button></>}</div>, document.body)}{fitmentResearch && <FitmentResearchModal research={fitmentResearch} onCheck={index => checkFitmentNumber(fitmentResearch, index, fitmentRequestRef, setFitmentResearch)} onClose={() => { fitmentRequestRef.current.runId += 1; fitmentRequestRef.current.busy = false; setFitmentResearch(null); }} />}</section>;
 }
 function WarehouseStock({ product, warehouseFilter }) {
   const stock = inventoryWarehouseStock(product.locations, warehouseFilter);

@@ -1,3 +1,4 @@
+import { splitOeNumbers } from '../../shared/oe-numbers.js';
 export function registerFitmentRoutes(context) {
   const {
     Product,
@@ -17,6 +18,44 @@ export function registerFitmentRoutes(context) {
     vinPartResearchCache
   } = context;
 
+  const imageCache = new Map();
+  async function loadResearchProduct(id) {
+    if (context.dataSource === 'mongodb') {
+      if (!mongoose.isValidObjectId(id)) return null;
+      const record = await Product.findOne({ _id: id, active: { $ne: false } }).lean();
+      return record ? normalizeProduct(record) : null;
+    }
+    const found = context.demoProductStore.find(item => String(item.id) === id && item.active !== false);
+    return found ? normalizeProduct(found) : null;
+  }
+
+  async function resolveResearchImage(product, refresh = false) {
+    const key = JSON.stringify([product.id, product.brand, product.sku, product.category, product.wooCommerceId]);
+    const existing = imageCache.get(key);
+    if (existing && (existing.pending || (!refresh && existing.expiresAt > Date.now()))) return existing.promise;
+    const safeLookup = async lookup => { try { return await lookup(product); } catch { return null; } };
+    const entry = { pending: true, promise: null, expiresAt: 0 };
+    entry.promise = (async () => {
+      const first = product.wooCommerceId ? findWooProductImage : findSparetoProductImage;
+      const second = product.wooCommerceId ? findSparetoProductImage : findWooProductImage;
+      const image = await safeLookup(first) || await safeLookup(second);
+      entry.pending = false;
+      entry.expiresAt = Date.now() + (image ? 12 * 60 * 60 * 1000 : 60_000);
+      return image;
+    })();
+    imageCache.set(key, entry);
+    if (imageCache.size > 500) imageCache.delete(imageCache.keys().next().value);
+    return entry.promise;
+  }
+
+  app.post('/api/products/:id/research-image', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const product = await loadResearchProduct(request.params.id);
+      if (!product) return response.status(404).json({ error: 'Product not found.' });
+      return response.json({ image: await resolveResearchImage(product, request.body?.refresh === true) });
+    } catch (error) { return next(error); }
+  });
+
   app.post('/api/products/:id/fitment-research', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       const langSearchKey = String(process.env.LANGSEARCH_API_KEY || '').trim();
@@ -25,39 +64,51 @@ export function registerFitmentRoutes(context) {
         return response.status(503).json({ error: 'AI fitment search is not configured. Add LANGSEARCH_API_KEY and GEMINI_API_KEY to the API server environment, then restart it.' });
       }
   
-      let product;
-      if (context.dataSource === 'mongodb') {
-        if (!mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Product not found.' });
-        const record = await Product.findOne({ _id: request.params.id, active: { $ne: false } }).lean();
-        if (record) product = normalizeProduct(record);
-      } else {
-        const found = context.demoProductStore.find((item) => String(item.id) === request.params.id && item.active !== false);
-        if (found) product = normalizeProduct(found);
-      }
+      const product = await loadResearchProduct(request.params.id);
       if (!product) return response.status(404).json({ error: 'Product not found.' });
   
-      const identity = [product.brand, product.sku, ...(product.oe || []).slice(0, 5), product.category].filter(Boolean);
-      if (!product.brand || !product.sku || !identity.length) return response.status(400).json({ error: 'This product needs a brand and SKU before fitment research can run.' });
-      // Version the cache when search strategy or result interpretation changes.
-      const cacheKey = createHash('sha256').update(`fitment-research-v5|${identity.join('|').toLocaleLowerCase()}`).digest('hex');
+      if (!product.brand || !product.sku) return response.status(400).json({ error: 'This product needs a brand and SKU before fitment research can run.' });
+      const allOes = splitOeNumbers(product.oe);
+      const requestedOe = typeof request.body?.oe === 'string' ? request.body.oe.trim() : null;
+      const oe = requestedOe ? allOes.find(value => value.toUpperCase() === requestedOe.toUpperCase()) : null;
+      if (requestedOe && !oe) return response.status(400).json({ error: 'The requested OE number does not belong to this product.' });
+      const includeImage = request.body?.includeImage !== false;
+      const refresh = request.body?.refresh === true;
+      const identity = [product.brand, product.sku, oe || '', product.category || ''];
+      const cacheKey = createHash('sha256').update(JSON.stringify(['fitment-research-v6', ...identity]).toLowerCase()).digest('hex');
       const cached = fitmentResearchCache.get(cacheKey);
-      if (cached && cached.expiresAt > Date.now()) return response.json({ ...cached.value, cached: true });
-  
+      if (!refresh && cached && cached.expiresAt > Date.now()) {
+        const value = cached.value;
+        const image = includeImage && !value.product.image
+          ? await resolveResearchImage(product)
+          : value.product.image;
+        return response.json({ ...value, product: { ...value.product, image }, cached: true });
+      }
       const compactNumber = (value) => String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
-      const oeNumbers = [...new Set((product.oe || []).map((value) => String(value || '').trim()).filter(Boolean))].slice(0, 4);
+      const oeNumbers = oe ? [oe] : [];
       const catalogDomains = preferredPartSearchDomains;
-      const searchQueries = [
-        ...oeNumbers.slice(0, 2).map((oe) => `${oe} ${product.brand} ${product.sku} ${product.category || ''} compatible vehicles automotive part fitment`),
+      const searchQueries = refresh && oe ? [
+        `"${oe}" ${product.brand} manufacturer catalog vehicle applications`,
+        `${product.brand} ${product.sku} ${oe} fitment compatibility catalog`,
+      ] : oe ? [
+        `${oe} ${product.brand} ${product.sku} ${product.category || ''} compatible vehicles automotive fitment`,
+        `"${oe}" automotive part cross reference vehicle applications`,
+      ] : refresh ? [
+        `"${product.brand}" "${product.sku}" manufacturer catalog vehicle applications`,
+        `${product.brand} ${compactNumber(product.sku)} fitment compatibility catalog`,
+      ] : [
         `${product.brand} ${product.sku} ${product.category || ''} compatible vehicles car fitment`.trim(),
         `${product.brand} ${compactNumber(product.sku)} ${product.category || ''} vehicle fitment`.trim(),
       ];
-      const productImage = await findWooProductImage(product) || await findSparetoProductImage(product);
+      const productImagePromise = includeImage
+        ? resolveResearchImage(product)
+        : Promise.resolve(null);
       const searchResults = await Promise.all(searchQueries.map(async (query, index) => {
         try {
           const searchResponse = await fetch('https://api.langsearch.com/v1/web-search', {
             method: 'POST',
             headers: { Authorization: `Bearer ${langSearchKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query, count: 8, ...(index < Math.min(3, Math.max(1, oeNumbers.length + 1)) ? { includeDomains: catalogDomains } : {}), contents: { text: { max_characters: 2400 } }, freshness: 'noLimit' }),
+            body: JSON.stringify({ query, count: 8, ...(index === 0 ? { includeDomains: catalogDomains } : {}), contents: { text: { max_characters: 2400 } }, freshness: 'noLimit' }),
             signal: AbortSignal.timeout(25_000),
           });
           if (!searchResponse.ok) return { query, status: searchResponse.status, items: [] };
@@ -73,6 +124,7 @@ export function registerFitmentRoutes(context) {
             : 'Web search could not complete. Check the search service and try again.';
         return response.status(status === 429 ? 429 : 502).json({ error: message });
       }
+      const productImage = await productImagePromise;
       const uniqueSources = new Map();
       for (const result of successfulSearches) {
         for (const item of result.items) {
@@ -87,7 +139,7 @@ export function registerFitmentRoutes(context) {
         }
       }
       const sources = prioritizePartSearchSources([...uniqueSources.values()]).slice(0, 12).map((item, index) => ({ id: index + 1, ...item }));
-      if (!sources.length) return response.json({ product: { brand: product.brand, sku: product.sku, oe: product.oe || [], category: product.category || '', image: productImage }, summary: 'No useful web sources were found for this part number.', fitments: [], sources: [], cached: false });
+      if (!sources.length) return response.json({ product: { brand: product.brand, sku: product.sku, oe: oeNumbers, category: product.category || '', image: productImage }, summary: 'No useful web sources were found for this part number.', fitments: [], sources: [], cached: false });
   
       const model = String(process.env.GEMINI_FITMENT_MODEL || 'gemini-3.5-flash-lite').trim();
       const prompt = [
@@ -98,7 +150,7 @@ export function registerFitmentRoutes(context) {
         'Return vehicle applications when one source directly connects the exact product/SKU to a vehicle, OR when multiple supplied sources provide an explicit part-number chain (for example, source A cross-references this SKU to an OE/filter number and source B lists vehicle applications for that same number). Cite every source needed for a cross-reference chain. Mark direct exact product/SKU applications as confirmed. Mark an application established through an OE/cross-reference chain as possible, name the source part number, and explain the chain. Never infer a link from a similar-looking number alone.',
         'Automotive catalog pages often place the vehicle table, OE references, and SKU on separate pages. Connect them only when the exact normalized part number is shared across the supplied source text. If the sources do not supply such a link, return an empty fitments array and say what evidence is missing.',
         'Return valid JSON only with this shape: {"summary":"short evidence-based conclusion","fitments":[{"vehicle":"make and model","years":"year/range or unknown","engine":"engine or unknown","status":"confirmed or possible","partReference":"part number the source actually describes","matchBasis":"exact-sku, exact-oe, or cross-reference","evidence":"brief paraphrase of source evidence, including any mismatch","sourceIds":[1]}]}. Use no more than 12 fitments.',
-        `PRODUCT: ${JSON.stringify({ brand: product.brand, sku: product.sku, normalizedSku: compactNumber(product.sku), oe: product.oe || [], normalizedOe: (product.oe || []).map(compactNumber), category: product.category || '' })}`,
+        `PRODUCT: ${JSON.stringify({ brand: product.brand, sku: product.sku, normalizedSku: compactNumber(product.sku), oe: oeNumbers, normalizedOe: oeNumbers.map(compactNumber), category: product.category || '' })}`,
         `WEB SOURCES: ${JSON.stringify(sources.map(({ id, title, url, excerpt }) => ({ id, title, url, excerpt })))}`,
       ].join('\n\n');
       const modelResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -106,24 +158,25 @@ export function registerFitmentRoutes(context) {
         headers: { 'x-goog-api-key': geminiApiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 1600 },
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 3000 },
         }),
         signal: AbortSignal.timeout(30_000),
-      });
+      }).catch(() => null);
+      if (!modelResponse) return response.status(502).json({ error: 'Gemini could not complete this lookup. Please retry this OE number.' });
       if (!modelResponse.ok) {
         const message = modelResponse.status === 401 || modelResponse.status === 403 ? 'Gemini rejected its API key or project access. Check GEMINI_API_KEY and the selected model.'
           : modelResponse.status === 429 ? 'Gemini free-tier quota is currently exhausted. Try again after its quota reset.'
             : `Gemini returned HTTP ${modelResponse.status}.`;
         return response.status(modelResponse.status === 429 ? 429 : 502).json({ error: message });
       }
-      const modelPayload = await modelResponse.json();
+      const modelPayload = await modelResponse.json().catch(() => null);
       const generated = (modelPayload?.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('').trim();
       let research;
       try { research = JSON.parse(generated.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); }
       catch { return response.status(502).json({ error: 'The AI returned an unreadable fitment report. Please try again.' }); }
   
       const result = {
-        product: { brand: product.brand, sku: product.sku, oe: product.oe || [], category: product.category || '', image: productImage },
+        product: { brand: product.brand, sku: product.sku, oe: oeNumbers, category: product.category || '', image: productImage },
         summary: String(research.summary || 'The available sources do not establish a confirmed vehicle application.').slice(0, 1200),
         fitments: (Array.isArray(research.fitments) ? research.fitments : []).slice(0, 12).map((item) => {
           const matchBasis = ['exact-sku', 'exact-oe', 'cross-reference'].includes(item.matchBasis) ? item.matchBasis : 'cross-reference';
