@@ -1,6 +1,7 @@
 import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '../../shared/gst.js';
 import { salesWindow } from '../services/sales-window.js';
-import { validCreditDate } from '../services/credit-buyers.js';
+import { creditScope, validCreditDate } from '../services/credit-buyers.js';
+import { checkoutCreditMatches, checkoutCreditQuery, groupCreditOrders, loadCreditOrderMetadata } from '../services/checkout-credit.js';
 export function registerSalesRoutes(context) {
   const {
     ActivityEvent,
@@ -225,6 +226,24 @@ export function registerSalesRoutes(context) {
       if (paymentMethod === 'credit' && (!validCreditDate(creditDueDate) || !customer.name || /^walk[ -]?in customer$/i.test(customer.name))) {
         return response.status(400).json({ error: 'Enter the credit buyer’s name and a valid due date if provided.' });
       }
+      let creditBuyerId = '';
+      if (paymentMethod === 'credit' && request.body.creditBuyerOrderId) {
+        const scope = creditScope(request.user);
+        if (!scope) return response.status(403).json({ error: 'Credit buyer access is required.' });
+        const previous = await loadCreditOrderMetadata(context, scope);
+        const selectedId = String(request.body.creditBuyerOrderId);
+        const matches = checkoutCreditMatches(previous, checkoutCreditQuery(customer));
+        if (!matches.some(match => match.buyerOrderId === selectedId)) return response.status(409).json({ error: 'This credit buyer match changed. Check the buyer and try again.' });
+        const group = groupCreditOrders(previous).find(entry => entry.id === selectedId);
+        const root = group?.orders.find(order => String(order._id || order.id) === selectedId) || group?.orders[0];
+        if (!root) return response.status(409).json({ error: 'Credit buyer not found. Check the buyer and try again.' });
+        creditBuyerId = selectedId;
+        customer.name = group.name;
+        customer.phone = root.customer?.phone || customer.phone;
+        customer.gstin = root.customer?.gstin || customer.gstin;
+        customer.email ||= root.customer?.email || '';
+        customer.address ||= root.customer?.address || '';
+      }
       const requestedPacker = String(request.body.packerId || '').trim();
       let packer = null;
       if (!salesRequest && !requestedPacker) return response.status(400).json({ error: 'Assign this order to an approved packer at the selected warehouse.' });
@@ -270,7 +289,7 @@ export function registerSalesRoutes(context) {
       const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
-      if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; }
+      if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {
           const [saved] = await Order.create([order]);

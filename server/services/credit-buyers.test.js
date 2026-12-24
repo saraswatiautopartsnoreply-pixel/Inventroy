@@ -113,4 +113,14 @@ test('a pay-later sale stores buyer details and appears in the credit list', asy
   const invalid = response();
   await handlers['post /api/orders']({ user, body: { ...body, customer: { name: 'Walk-in customer' } } }, invalid, fail);
   assert.equal(invalid.statusCode, 400);
+  context.demoOrders[0].status = 'packed';
+  const linked = await handlers['post /api/orders']({ user, body: { ...body, customer: { name: 'Buyer typo', gstin: 'GST123' },
+    creditBuyerOrderId: created.order.id } }, response(), fail);
+  assert.equal(linked.order.customer.name, 'Buyer A');
+  assert.equal(linked.order.creditBuyerId, created.order.id);
+  context.demoOrders[0].status = 'packed';
+  const grouped = await handlers['get /api/credit-buyers/groups']({ user, query: {} }, response(), fail);
+  assert.equal(grouped.items.length, 1);
+  assert.equal(grouped.items[0].due, 236);
+  assert.equal(grouped.items[0].orders.length, 2);
 });

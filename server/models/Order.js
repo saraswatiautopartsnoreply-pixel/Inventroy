@@ -46,6 +46,7 @@ const orderSchema = new mongoose.Schema({
   amountPaid: { type: Number, min: 0, default: 0 },
   balanceDue: { type: Number, min: 0, default: 0 },
   creditSale: { type: Boolean, default: false },
+  creditBuyerId: { type: String, default: '' },
   creditDueDate: { type: String, default: '' },
   creditPayments: [{
     amount: { type: Number, min: 0, required: true },

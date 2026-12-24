@@ -25,6 +25,13 @@
 .credit-filter-bar .field { min-width: 140px; margin: 0; }
 .credit-filter-bar .field > span { display: none; }
 .credit-list-panel { border: 1px solid var(--credit-line); border-radius: 10px; overflow: hidden; background: var(--credit-surface); }
+.credit-groups { display: grid; gap: 10px; }
+.credit-group { border: 1px solid var(--credit-line); border-radius: 10px; overflow: hidden; background: var(--credit-surface); }
+.credit-group-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 14px; background: color-mix(in srgb, var(--credit-surface), var(--credit-line) 20%); }
+.credit-group-header > div { display: grid; gap: 3px; }
+.credit-group-header > div:last-child { text-align: right; }
+.credit-group-header small { color: var(--credit-muted); font-size: 12px; }
+.credit-group-header strong, .credit-group-header b { font-size: 16px; overflow-wrap: anywhere; }
 .credit-list-heading, .credit-buyer-card {
   display: grid;
   grid-template-columns: minmax(135px, 1.2fr) minmax(105px, .85fr) minmax(105px, .8fr) minmax(220px, 1.6fr);

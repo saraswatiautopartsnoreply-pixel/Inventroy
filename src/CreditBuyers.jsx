@@ -65,8 +65,8 @@ function BuyerCard({ buyer, api, onChanged }) {
   const whatsappUrl = number ? 'https://wa.me/' + number + '?text=' + encodeURIComponent(message) : '';
   const openMode = value => { setError(''); setCopied(false); setMode(mode === value ? '' : value); };
   return <article className="credit-buyer-card">
-    <div className="credit-identity"><strong>{buyer.customer?.name || 'Customer'}</strong><small>{buyer.orderNumber} · {buyer.warehouse}</small>
-      {buyer.customer?.phone && <small>{buyer.customer.phone}</small>}</div>
+    <div className="credit-identity"><strong>{buyer.orderNumber}</strong><small>{buyer.warehouse}</small>
+      {buyer.items?.map((item, index) => <small key={item.sku + index}>{item.name || item.sku} · {item.sku} × {item.quantity}</small>)}</div>
     <div className="credit-dates"><span><i>Sold</i> {date(buyer.createdAt)}</span><span><i>Due</i> {buyer.dueDate || 'Not set'}</span></div>
     <div className="credit-balance"><strong>{money(buyer.balanceDue)}</strong><small>of {money(buyer.total)}</small>
       <span className={'credit-badge ' + (buyer.overdue ? 'overdue' : buyer.paymentStatus)}>{pending ? 'Pending approval' : buyer.overdue ? 'Overdue' : buyer.paymentStatus === 'partial' ? 'Part paid' : buyer.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span></div>
@@ -117,7 +117,7 @@ export function CreditBuyersPage({ api }) {
     const timer = window.setTimeout(() => {
       setLoading(true); setError('');
       const params = new URLSearchParams({ filter, q: query.trim(), page: String(page) });
-      api('/credit-buyers?' + params).then(result => { if (active) setData(result); })
+      api('/credit-buyers/groups?' + params).then(result => { if (active) setData(result); })
         .catch(failure => { if (active) setError(failure.message); })
         .finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
@@ -135,7 +135,11 @@ export function CreditBuyersPage({ api }) {
       </select></label></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p className="helper-text">Loading credit buyers…</p> : !data.items.length && !error ? <div className="empty-state"><strong>No matching credit sales</strong><span>Select Credit / pay later when selling to add a buyer here.</span></div>
-      : <div className="credit-list-panel"><div className="credit-list-heading" aria-hidden="true"><span>Buyer / order</span><span>Dates</span><span>Outstanding</span><span>Actions</span></div><div className="credit-buyer-list">{data.items.map(buyer => <BuyerCard key={buyer.id + '-' + revision} buyer={buyer} api={api} onChanged={() => setRevision(n => n + 1)} />)}</div></div>}
+      : <div className="credit-groups">{data.items.map(group => <section className="credit-group" key={group.id + '-' + revision}>
+        <header className="credit-group-header"><div><strong>{group.name}</strong><small>{group.phoneEnding ? `Phone ending ${group.phoneEnding} · ` : ''}{group.orders.length} credit sale{group.orders.length === 1 ? '' : 's'}</small></div>
+          <div><small>Combined outstanding{group.pending ? ` · ${group.pending} awaiting approval` : ''}</small><b>{money(group.due)}</b></div></header>
+        <div className="credit-buyer-list">{group.orders.map(buyer => <BuyerCard key={buyer.id} buyer={buyer} api={api} onChanged={() => setRevision(n => n + 1)} />)}</div>
+      </section>)}</div>}
     <p className="credit-sharing-note">WhatsApp opens a prepared message to the buyer. Review and send it in WhatsApp.</p>
     <footer className="audit-pagination"><span>Page {page} of {data.pages || 1}</span><div>
       <button className="button button-quiet button-small" disabled={page <= 1 || loading} onClick={() => setPage(p => p - 1)}>Previous</button>

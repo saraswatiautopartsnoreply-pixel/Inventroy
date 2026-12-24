@@ -11,6 +11,7 @@ import { BoundedCache } from './services/search-cache.js';
 import { registerProductManagementRoutes } from './routes/product-management.js';
 import { registerSalesRoutes } from './routes/sales.js';
 import { registerCreditBuyerRoutes } from './routes/credit-buyers.js';
+import { registerPurchaseRoutes } from './routes/purchase-entries.js';
 import { registerInventoryAssistantRoutes } from './routes/inventory-assistant.js';
 import { registerPackingRoutes } from './routes/packing.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
@@ -30,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { demoProducts, demoUsers } from '../src/data.js';
 import { Product } from './models/Product.js';
 import { ProductCounter } from './models/ProductCounter.js';
+import { PurchaseEntry } from './models/PurchaseEntry.js';
 import { User } from './models/User.js';
 import { Order } from './models/Order.js';
 import { PaymentLink } from './models/PaymentLink.js';
@@ -68,6 +70,7 @@ const demoPasskeyChallenges = new Map();
 let dataSource = 'demo';
 let redisClient = null;
 let demoProductStore = structuredClone(demoProducts).map((product, index) => ({ ...product, productNumber: index + 1, locations: product.locations.map((location) => ({ ...location, reserved: 0 })) }));
+const demoPurchases = [];
 let demoUserStore = structuredClone(demoUsers);
 let demoOrders = [];
 let demoPaymentLinks = [];
@@ -1115,6 +1118,8 @@ const routeContext = {
   PackingPhoto,
   PaymentLink,
   Product,
+  ProductCounter,
+  PurchaseEntry,
   PushSubscription,
   Rack,
   SystemSetting,
@@ -1153,6 +1158,7 @@ const routeContext = {
   demoPackingPhotos,
   demoPaymentLinks,
   demoProductStore,
+  demoPurchases,
   demoPushSubscriptions,
   demoRackStore,
   demoSystemSettings,
@@ -1264,6 +1270,7 @@ registerLocalFitmentRoutes(routeContext);
 registerProductManagementRoutes(routeContext);
 registerSalesRoutes(routeContext);
 registerCreditBuyerRoutes(routeContext);
+registerPurchaseRoutes(routeContext);
 registerInventoryAssistantRoutes(routeContext);
 registerPackingRoutes(routeContext);
 registerIntegrationRoutes(routeContext);
@@ -1285,7 +1292,7 @@ async function start() {
     const mediaIndexes = await mediaCollection.indexes().catch((error) => error.codeName === 'NamespaceNotFound' ? [] : Promise.reject(error));
     const oldTtlIndex = mediaIndexes.find((index) => index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined);
     if (oldTtlIndex) await mediaCollection.dropIndex(oldTtlIndex.name);
-    await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
+    await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
     if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
       const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
       if (!(await User.exists({ email }))) {

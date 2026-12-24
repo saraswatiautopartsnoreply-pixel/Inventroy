@@ -2,7 +2,23 @@ const DAY = 86_400_000;
 const IST = 330 * 60_000;
 const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity', 'person', 'seller_history', 'identity', 'unsupported'];
 const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
-const compact = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const compact = value => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+// Normalize common report vocabulary for the offline planner. Names and SKUs
+// are left untouched so a translated guess cannot select the wrong record.
+export function normalizeHindiQuestion(question) {
+  const words = [
+    ['पिछले', 'last'], ['पिछली', 'last'], ['पिछला', 'last'], ['महीनों', 'months'], ['महीने', 'months'], ['दिनों', 'days'], ['दिन', 'days'],
+    ['आज', 'today'], ['कल', 'yesterday'], ['इस हफ्ते', 'this week'], ['इस सप्ताह', 'this week'], ['बिक्री', 'sales'], ['बिक्री का', 'sales'],
+    ['बेचा', 'sold'], ['बेची', 'sold'], ['बेचे', 'sold'], ['बिका', 'sold'], ['बिके', 'sold'], ['किसने', 'kisne'], ['कौन', 'kaun'],
+    ['कितनी', 'kitni'], ['कितने', 'kitne'], ['कितना', 'kitna'], ['उत्पादों', 'products'], ['उत्पाद', 'product'], ['प्रोडक्ट', 'product'],
+    ['पैकिंग', 'packing'], ['पैकर', 'packer'], ['पैक', 'pack'], ['स्टॉक', 'stock'], ['खरीद', 'purchase'], ['बकाया', 'due'], ['बाकी', 'due'],
+    ['सेल्सपर्सन', 'salesperson'], ['विक्रेता', 'salesperson'], ['ऑर्डर', 'order'], ['ग्राहक', 'customer'], ['उधार', 'credit'],
+    ['इतिहास', 'history'], ['जानकारी', 'details'], ['बताओ', 'batao'], ['बताइए', 'batao'], ['क्या', 'kya'], ['हिंदी', 'hindi'], ['हिन्दी', 'hindi'], ['अंग्रेजी', 'english'],
+    ['में', 'mein'], ['का', 'ka'], ['की', 'ki'], ['के', 'ke'], ['है', 'hai'], ['थे', 'tha'], ['हुआ', 'hua'], ['सबसे ज्यादा', 'most'], ['सबसे ज़्यादा', 'most'],
+  ];
+  return words.reduce((text, [from, to]) => text.replaceAll(from, ' ' + to + ' '), String(question || '')).replace(/\s+/g, ' ').trim();
+}
 
 export function assistantWindow(period, now = Date.now()) {
   const start = Math.floor((now + IST) / DAY) * DAY - IST;
@@ -64,8 +80,8 @@ export function localAssistantPlan(question, previous = null) {
     || q.match(/^who (?:is|was)\s+(.+?)(?=\s+(?:in (?:hindi|english)|hindi|english)\b|[?!.]|$)/i)?.[1];
   const namedSales = q.match(/^(.+?)\s+(?:ka|ki|ke)\s+(?:sales?\b|bikri\b|hist(?:ory|roy)\b|rec(?:ord|ode)\b)/i)?.[1]
     || q.match(/^(.+?)\s+(?:ki|ka)\s+hist(?:ory|roy)\b/i)?.[1];
-  const validName = value => value && /^[a-z][a-z .'-]{1,65}$/i.test(value.trim())
-    && !/\b(who|what|which|how|our|all|you|the|top|best|system|online|active|sales|salesperson|salespeople|packer|product|mujhe|sabhi|sab|tum|aap|kon|kaun)\b/i.test(value);
+  const validName = value => value && /^[\p{L}][\p{L}\p{M} .'-]{1,65}$/u.test(value.trim())
+    && !/\b(who|what|which|how|our|all|you|the|top|best|system|online|active|sales|salesperson|salespeople|packer|product|mujhe|sabhi|sab|tum|aap|kon|kaun|today|yesterday|last|this|aaj|kal)\b/i.test(value);
   if (validName(personName)) return { intent: 'person', period: period || 'all', product: '', seller: personName.trim() };
   if (validName(namedSales)) return { intent: 'seller_history', period: period || 'all', product: '', seller: namedSales.trim() };
   if (previous?.seller && /\b(usne|uska|uski|usnehi|he|she|his|her|they|their)\b/i.test(q)
