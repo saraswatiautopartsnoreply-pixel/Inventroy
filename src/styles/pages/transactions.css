@@ -1,0 +1,52 @@
+.transaction-page { display: grid; gap: 14px; min-width: 0; color: var(--ink); }
+.transaction-heading, .transaction-actions, .transaction-pagination { display: flex; align-items: center; gap: 9px; }
+.transaction-heading { justify-content: space-between; flex-wrap: wrap; }
+.transaction-heading h1 { margin: 2px 0; font-size: clamp(25px, 3vw, 36px); line-height: 1.15; }
+.transaction-heading p, .transaction-explainer { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.transaction-eyebrow, .transaction-explainer, .transaction-metrics span, .transaction-warehouse-summary span { display: flex; align-items: center; gap: 6px; }
+.transaction-eyebrow { color: var(--muted); font-size: 12px; font-weight: 650; }
+.transaction-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.transaction-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 10px 13px; font-weight: 650; cursor: pointer; }
+.transaction-tabs button[aria-selected="true"] { color: var(--blue, #2563eb); border-bottom-color: currentColor; }
+.transaction-panel { min-width: 0; display: grid; gap: 13px; }
+.transaction-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
+.transaction-filters label, .transaction-note-form label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 650; min-width: 0; }
+.transaction-filters select, .transaction-filters input, .transaction-note-form input, .transaction-note-form select, .transaction-note-form textarea { min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 8px 10px; font: inherit; font-size: 14px; }
+.transaction-filters select, .transaction-filters input { height: 38px; }
+.transaction-search { flex: 1 1 190px; }
+.transaction-search span { display: flex; align-items: center; gap: 5px; padding-left: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.transaction-search input { flex: 1; width: 100%; border: 0; background: transparent; }
+.transaction-metrics, .transaction-warehouse-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.transaction-metrics article, .transaction-warehouse-summary button { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; min-width: 0; text-align: left; color: var(--ink); }
+.transaction-metrics span, .transaction-warehouse-summary span, .transaction-warehouse-summary small { color: var(--muted); font-size: 12px; }
+.transaction-metrics strong { display: block; font-size: clamp(17px, 2vw, 24px); margin-top: 5px; overflow-wrap: anywhere; }
+.transaction-warehouse-summary button { cursor: pointer; display: grid; gap: 3px; }
+.transaction-warehouse-summary button:hover { border-color: var(--blue, #2563eb); }
+.transaction-table-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--surface); }
+.transaction-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.transaction-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--surface), var(--line) 25%); }
+.transaction-table th, .transaction-table td { padding: 10px 12px; vertical-align: top; }
+.transaction-table td { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.transaction-table small { display: block; margin-top: 3px; color: var(--muted); }
+.transaction-side.credit { color: #16804b; }
+.transaction-side.debit { color: #b66b18; }
+.transaction-notice, .transaction-empty { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 14px; }
+.transaction-pagination { justify-content: flex-end; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.transaction-note-form { display: grid; gap: 12px; padding: 16px; }
+.transaction-note-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.transaction-note-form textarea { min-height: 70px; resize: vertical; }
+.transaction-note-form footer { justify-content: flex-end; }
+@media (max-width: 850px) {
+  .transaction-metrics, .transaction-warehouse-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .transaction-heading { align-items: start; }
+  .transaction-filters label { flex: 1 1 125px; }
+  .transaction-table-wrap { border: 0; background: transparent; overflow: visible; }
+  .transaction-table, .transaction-table tbody, .transaction-table tr, .transaction-table td { display: block; width: 100%; }
+  .transaction-table thead { display: none; }
+  .transaction-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); margin-bottom: 8px; padding: 10px; }
+  .transaction-table td { border: 0; padding: 0; min-width: 0; }
+  .transaction-table td::before { content: attr(data-label); display: block; font-size: 10px; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+  .transaction-note-fields { grid-template-columns: 1fr; }
+}

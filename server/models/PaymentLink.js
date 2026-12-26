@@ -4,6 +4,7 @@ const paymentLinkSchema = new mongoose.Schema({
   razorpayId: { type: String, required: true, unique: true },
   url: { type: String, required: true },
   referenceId: { type: String, required: true, index: true },
+  warehouse: { type: String, enum: ['KG', 'SPB', 'BG', 'PB', ''], default: '' },
   description: { type: String, required: true },
   amountPaise: { type: Number, required: true, min: 1 },
   amountPaidPaise: { type: Number, min: 0, default: 0 },

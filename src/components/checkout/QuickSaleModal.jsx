@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { ArrowRight, ShoppingCart } from 'lucide-react';
+import { calculateGstTotals, lineGstAmounts, productGstRate } from '../../../shared/gst.js';
+import { warehouses } from '../../data.js';
+import { productDisplayName, fmt, availableFor } from '../../utils/app-constants.js';
+import { api } from '../../services/api.js';
+import { Modal } from '../Modal.jsx';
+import { useCreditBuyerWarning } from './CreditBuyerWarning.jsx';
+import { GstRateControl } from './GstRateControl.jsx';
+import { PricingHistoryPanel } from './PricingHistoryPanel.jsx';
+
+export function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesRequest, user, onWarehouseChange, onClose, onSave }) {
+  const { confirmCreditBuyer, warning } = useCreditBuyerWarning();
+  const stockLocations = product.locations.filter((location) => Number(location.qty || 0) - Number(location.reserved || 0) > 0);
+  const [warehouse, setWarehouse] = useState(user?.role === 'Store Manager' ? (user.warehouse || 'KG') : (stockLocations[0]?.warehouse || user?.warehouse || 'KG'));
+  const warehouseOptions = user?.role === 'Store Manager' ? warehouses.filter((location) => location.code === user.warehouse) : warehouses;
+  const [quantity, setQuantity] = useState(1);
+  const [customerName, setCustomerName] = useState('Walk-in customer');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [customerGstin, setCustomerGstin] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [creditDueDate, setCreditDueDate] = useState('');
+  const [packerId, setPackerId] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [salePrice, setSalePrice] = useState(product.price ? String(product.price) : '');
+  const numericPrice = Number(salePrice || 0);
+  const [gstIncluded, setGstIncluded] = useState(Boolean(product.priceIncludesGst));
+  const [gstRate, setGstRate] = useState(productGstRate(product.gstRate));
+  const [complimentarySale, setComplimentarySale] = useState(false);
+  const [updateCatalogPrice, setUpdateCatalogPrice] = useState(false);
+  const [pricingHistory, setPricingHistory] = useState(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (!packerId && packers[0]) setPackerId(packers[0].id); }, [packers, packerId]);
+  const available = availableFor(product, warehouse);
+  useEffect(() => { api(`/products/${encodeURIComponent(product.id)}/sales-pricing`).then(setPricingHistory).catch(() => setPricingHistory(null)); }, [product.id]);
+  const quickTaxLine = { ...lineGstAmounts(numericPrice * Number(quantity || 0), gstIncluded, gstRate), gstIncluded, gstRate };
+  const { total, taxAmount } = calculateGstTotals([quickTaxLine]);
+  const unassignedStock = product.locations.filter((location) => !location.warehouse).reduce((sum, location) => sum + Math.max(0, Number(location.qty || 0) - Number(location.reserved || 0)), 0);
+  const submit = async (event) => {
+    event.preventDefault(); if (!event.currentTarget.form?.reportValidity()) return; setError('');
+    if (salePrice === '') { setError('Enter a sale price.'); return; }
+    if (numericPrice === 0 && !complimentarySale) { setError('Check complimentary sale to sell this product for ₹0.'); return; }
+    setSaving(true);
+    try {
+      const customer = { name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim(), phone: customerPhone.trim() };
+      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod);
+      if (!buyerChoice) return;
+      await onSave({ warehouse, customer, ...buyerChoice, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, gstRate, complimentarySale, updateCatalogPrice }], paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) });
+    }
+    catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
+  };
+  return <><Modal title="Quick sale" onClose={onClose}>
+    <form className="quick-sale-form" onSubmit={(event) => event.preventDefault()} onKeyDown={(event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.target.tagName === 'TEXTAREA') return;
+      event.preventDefault();
+      const fields = [...event.currentTarget.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')].filter(element => element.getClientRects().length);
+      const index = fields.indexOf(event.target);
+      if (index >= 0 && index < fields.length - 1) fields[index + 1].focus();
+    }}>
+      <div className="quick-sale-product"><span className="quick-sale-icon"><ShoppingCart size={20} /></span><div><strong>{productDisplayName(product)}</strong><small>{product.brand} · {product.sku} · {gstIncluded ? `GST ${gstRate}% included` : `plus ${gstRate}% GST`}</small></div><b>{fmt(numericPrice)}</b></div>
+      <label className="field"><span>Customer</span><input autoFocus value={customerName} onChange={(event) => setCustomerName(event.target.value)} required /></label>
+      <label className="field"><span>Customer phone <small>Optional</small></span><input type="tel" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="Contact number" maxLength={40} /></label>
+      <label className="field"><span>Customer address <small>Optional</small></span><input value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value)} placeholder="Billing / delivery address" maxLength={500} autoComplete="street-address" /></label>
+      <label className="field"><span>Customer GSTIN <small>Optional</small></span><input value={customerGstin} onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())} placeholder="Enter GST number" maxLength={15} autoCapitalize="characters" /></label>
+      <label className="field"><span>Sale price per {product.unit || 'PCS'} (₹)</span><input type="number" min="0" step="0.01" required placeholder="Enter price" value={salePrice} onChange={(event) => { const next = event.target.value; setSalePrice(next); if (Number(next) > 0) setComplimentarySale(false); }} /></label>
+      <GstRateControl rate={gstRate} onChange={setGstRate} />
+      <label className="gst-checkbox-control"><input type="checkbox" checked={gstIncluded} onChange={(event) => setGstIncluded(event.target.checked)} /><span><strong>Price includes {gstRate}% GST</strong><small>{gstIncluded ? 'GST is included in the entered sale price.' : `${gstRate}% GST will be added to the entered sale price.`}</small></span></label>
+      {numericPrice === 0 && <label className="gst-checkbox-control"><input type="checkbox" checked={complimentarySale} onChange={(event) => setComplimentarySale(event.target.checked)} /><span><strong>Complimentary sale</strong><small>Required to record a ₹0 sale.</small></span></label>}
+
+      <PricingHistoryPanel data={pricingHistory} />
+      <div className="quick-sale-grid"><label className="field"><span>Warehouse</span><select value={warehouse} onChange={(event) => { const selected = event.target.value; setWarehouse(selected); setPackerId(''); setQuantity(salesRequest ? quantity : Math.min(quantity, availableFor(product, selected) || 1)); if (!salesRequest) onWarehouseChange(selected); }}>{warehouseOptions.map((location) => <option key={location.code} value={location.code} disabled={!salesRequest && !allowZeroStockSales && !stockLocations.some((entry) => entry.warehouse === location.code)}>{location.code} · {location.name} ({availableFor(product, location.code)} available)</option>)}</select></label><label className="field"><span>Quantity ({product.unit || 'PCS'})</span><input type="number" min="1" max={salesRequest || allowZeroStockSales ? undefined : available} value={quantity} onChange={(event) => setQuantity(salesRequest || allowZeroStockSales ? Math.max(1, Number(event.target.value) || 1) : Math.min(available || 1, Math.max(1, Number(event.target.value) || 1)))} /></label></div>
+      {!salesRequest && <label className="field"><span>Packer ID</span><select required value={packerId} disabled={loading || !packers.length} onChange={(event) => setPackerId(event.target.value)}><option value="">{loading ? 'Loading packers…' : 'Select a packer'}</option>{packers.map((packer) => <option key={packer.id} value={packer.id}>{packer.name} · {packer.id}</option>)}</select></label>}
+      <label className="field"><span>Payment</span><select value={paymentMethod} onChange={(event) => { setPaymentMethod(event.target.value); if (event.target.value === 'credit' && /^walk[ -]?in customer$/i.test(customerName.trim())) setCustomerName(''); }}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
+      {paymentMethod === 'credit' && <><label className="field"><span>Payment due date <small>Optional</small></span><input type="date" value={creditDueDate} onChange={event => setCreditDueDate(event.target.value)} /></label><p className="helper-text">This sale will appear in Credit Buyer for payment tracking.</p></>}
+      <div className="quick-sale-total"><span>GST ({gstRate}%) · {gstIncluded ? 'included' : 'added'}</span><small>{fmt(taxAmount)} · {available} available at {warehouse}</small><strong>Total due {fmt(total)}</strong></div>
+      {!salesRequest && !packers.length && !loading && <p className="form-error">No approved packers are assigned to {warehouse}. Ask an admin to approve a packer at this warehouse.</p>}
+      {salesRequest ? <p className="order-stock-warning">This request goes to {warehouse} for manager approval. Warehouse stock will not change until it is approved.</p> : available < quantity && (allowZeroStockSales ? <p className="order-stock-warning">{Math.max(0, quantity - available)} {product.unit || 'PCS'} will be recorded as a warehouse backorder.</p> : <p className="form-error">{unassignedStock > 0 ? `${unassignedStock} units have no warehouse assigned. Assign them to a warehouse before selling.` : 'This product does not have enough available stock at the selected warehouse.'}</p>)}
+      {error && <p className="form-error">{error}</p>}
+      <footer className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button type="button" className="button button-primary" onClick={submit} disabled={saving || (!salesRequest && (loading || !packers.length || (!allowZeroStockSales && (available < 1 || quantity > available)) || !packerId)) || (salePrice === '' || (numericPrice === 0 && !complimentarySale))}>{saving ? 'Saving…' : salesRequest ? 'Request manager approval' : 'Sell & assign to packer'} <ArrowRight size={15} /></button></footer>
+    </form>
+  </Modal>{warning}</>;
+}

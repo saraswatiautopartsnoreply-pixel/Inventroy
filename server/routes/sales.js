@@ -2,6 +2,7 @@ import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '.
 import { salesWindow } from '../services/sales-window.js';
 import { creditScope, validCreditDate } from '../services/credit-buyers.js';
 import { checkoutCreditMatches, checkoutCreditQuery, groupCreditOrders, loadCreditOrderMetadata } from '../services/checkout-credit.js';
+import { saveWithOrderReferences } from '../services/order-references.js';
 export function registerSalesRoutes(context) {
   const {
     ActivityEvent,
@@ -66,10 +67,12 @@ export function registerSalesRoutes(context) {
   app.get('/api/orders', requireAuth, async (request, response, next) => {
     try {
       const filter = request.query.status && request.query.status !== 'all' ? { status: request.query.status } : {};
+      if (request.query.source === 'woocommerce') filter.source = 'woocommerce';
+      if (request.query.legacy === '1') filter.createdById = { $in: ['', null] };
       if (request.user.role === 'Sales Person') filter.createdById = request.user.id;
       else if (request.user.role === 'Store Manager') filter.warehouse = request.user.warehouse;
       else if (request.user.role === 'Packer') { filter.assignedTo = request.user.id; filter.warehouse = request.user.warehouse; }
-      let items = context.dataSource === 'mongodb' ? (await Order.find(filter).sort({ createdAt: -1 }).limit(500).lean()).map(normalizeOrder) : context.demoOrders.filter((item) => (!filter.status || item.status === filter.status) && (request.user.role === 'Admin' || (request.user.role === 'Sales Person' && item.createdById === request.user.id) || (request.user.role === 'Store Manager' && item.warehouse === request.user.warehouse) || (request.user.role === 'Packer' && item.assignedTo === request.user.id && item.warehouse === request.user.warehouse))).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      let items = context.dataSource === 'mongodb' ? (await Order.find(filter).sort({ createdAt: -1 }).limit(500).lean()).map(normalizeOrder) : context.demoOrders.filter((item) => (!filter.status || item.status === filter.status) && (!filter.source || item.source === filter.source) && (request.query.legacy !== '1' || !item.createdById) && (request.user.role === 'Admin' || (request.user.role === 'Sales Person' && item.createdById === request.user.id) || (request.user.role === 'Store Manager' && item.warehouse === request.user.warehouse) || (request.user.role === 'Packer' && item.assignedTo === request.user.id && item.warehouse === request.user.warehouse))).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       if (request.user.role === 'Packer') items = items.map((order) => order.items.some((item) => item.approvalStatus) ? { ...order, items: order.items.filter((item) => item.approvalStatus === 'approved') } : order);
       return response.json({ items });
     } catch (error) { return next(error); }
@@ -292,10 +295,11 @@ export function registerSalesRoutes(context) {
       if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {
-          const [saved] = await Order.create([order]);
+          const [saved] = await saveWithOrderReferences(order, createOrderNumber, () => Order.create([order]));
           return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` });
         }
-        const saved = await createAssignedOrder(order, packer, allowZeroStockSales, updateCatalogPriceSkus);
+        const saved = await saveWithOrderReferences(order, createOrderNumber,
+          () => createAssignedOrder(order, packer, allowZeroStockSales, updateCatalogPriceSkus));
         notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
         await invalidateSearchCache();
         return response.status(201).json({ order: saved });

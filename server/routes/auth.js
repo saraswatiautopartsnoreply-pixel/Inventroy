@@ -1,3 +1,5 @@
+import { verifyPassword } from '../services/auth/password-verifier.js';
+
 export function registerAuthRoutes(context) {
   const {
     Order,
@@ -176,7 +178,7 @@ export function registerAuthRoutes(context) {
       let user;
       if (context.dataSource === 'mongodb') {
         user = await User.findOne({ email });
-        if (!user || !(await bcrypt.compare(password, user.passwordHash))) return response.status(401).json({ error: 'Email or password is incorrect.' });
+        if (!user || !(await verifyPassword(password, user.passwordHash))) return response.status(401).json({ error: 'Email or password is incorrect.' });
       } else {
         user = context.demoUserStore.find((item) => item.email.toLowerCase() === email && item.password === password);
         if (!user) return response.status(401).json({ error: 'Email or password is incorrect.' });

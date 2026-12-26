@@ -56,6 +56,44 @@ test('stock and workflow planning support English, Hindi and Hinglish', async ()
   assert.equal(validateBusinessArgs(args('credit', 'invented')), null);
 });
 
+test('named buyer balances resolve in English and Hinglish', () => {
+  for (const question of [
+    'How much does Audit Buyer owe?',
+    'What is the outstanding balance for Audit Buyer?',
+    'Audit Buyer ka due kitna hai',
+  ]) {
+    const plan = localBusinessPlan(question);
+    assert.equal(plan.area, 'credit');
+    assert.equal(plan.status, 'outstanding');
+    assert.equal(plan.query, 'Audit Buyer');
+  }
+  assert.equal(localBusinessPlan('Mujhe sabhi buyers ka due batao').query, '');
+  assert.equal(localBusinessPlan('Vivek ka due kitna hai').query, 'Vivek');
+  assert.equal(localBusinessPlan('विवेक का बकाया कितना है').query, 'विवेक');
+  assert.equal(localBusinessPlan('supplier outstanding balance for Vendor').area, 'purchases');
+});
+
+test('assistant returns the named buyer balance from authorized records', async () => {
+  const savedKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    let handler;
+    registerInventoryAssistantRoutes({ app: { post: (_path, _auth, _limit, fn) => { handler = fn; } },
+      requireAuth: () => {}, rateLimit: () => () => {}, dataSource: 'demo', demoOrders: [
+        { id: '1', createdAt: now, status: 'packed', paymentMethod: 'credit',
+          customer: { name: 'Audit Buyer' }, total: 3000, amountPaid: 500 },
+      ] });
+    let result;
+    const response = { set() {}, status(code) { assert.equal(code, 200); return this; }, json(value) { result = value; return value; } };
+    await handler({ user: admin, body: { question: 'How much does Audit Buyer owe?' } }, response, error => { throw error; });
+    assert.equal(result.businessPlan.query, 'Audit Buyer');
+    assert.equal(result.rows[0].label, 'Audit Buyer');
+    assert.match(result.answer, /2,500/);
+  } finally {
+    if (savedKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = savedKey;
+  }
+});
+
 test('Gemini uses business tools before answering and receives authorized results', async () => {
   let count = 0;
   const result = await runInventoryAgent({ question: 'Show credit dues', apiKey: 'test', executeTool: async (name, input) => {

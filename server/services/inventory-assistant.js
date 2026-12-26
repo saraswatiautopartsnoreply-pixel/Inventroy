@@ -84,6 +84,15 @@ export function localAssistantPlan(question, previous = null) {
     && !/\b(who|what|which|how|our|all|you|the|top|best|system|online|active|sales|salesperson|salespeople|packer|product|mujhe|sabhi|sab|tum|aap|kon|kaun|today|yesterday|last|this|aaj|kal)\b/i.test(value);
   if (validName(personName)) return { intent: 'person', period: period || 'all', product: '', seller: personName.trim() };
   if (validName(namedSales)) return { intent: 'seller_history', period: period || 'all', product: '', seller: namedSales.trim() };
+  // Capture the whole name before the verb. The generic "sold" matcher can
+  // otherwise treat the last word of a name as the salesperson.
+  const namedSeller = q.match(/^what\s+(?:(?:items?|products?)\s+)?(?:did|has|have)\s+([\p{L}][\p{L}\p{M} .'-]{1,65}?)\s+(?:sell|sold)\b/iu)?.[1]
+    || q.match(/^(.+?)\s+sales\s+hist(?:ory|roy)\b/i)?.[1]
+    || q.match(/\bsales\s+hist(?:ory|roy)\s+(?:of|for)\s+([\p{L}][\p{L}\p{M} .'-]{1,65}?)(?=\s+(?:last|past|this|today|yesterday)\b|[?!.]|$)/iu)?.[1];
+  if (namedSeller && !/^(?:tell|show|list|give|our|the|what|who|which|how|all)\b/i.test(namedSeller.trim())
+    && !/^(?:salesperson|sales person|salespeople|seller|everyone|we|you)$/i.test(namedSeller.trim())) {
+    return { intent: /^what\b/i.test(q) ? 'items' : 'seller_history', period: period || 'all', product: '', seller: namedSeller.trim() };
+  }
   if (previous?.seller && /\b(usne|uska|uski|usnehi|he|she|his|her|they|their)\b/i.test(q)
     && /\b(sell|sold|sales|becha|bechi|items?|products?|kiya|kya|what)\b/i.test(q)) {
     return { intent: 'seller_history', period: period || previous.period || 'all', product: '', seller: previous.seller };

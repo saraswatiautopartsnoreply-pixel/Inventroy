@@ -1,7 +1,10 @@
 import { assistantScope, assistantTextRegex, assistantWindow, isLanguageFollowup, localAssistantPlan, normalizeHindiQuestion, validateAssistantPlan } from '../services/inventory-assistant.js';
 import { answerLanguage, cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport, wantsHindi } from '../services/inventory-gemini-agent.js';
 import { businessReport, fitmentReport, guideReport, localBusinessPlan, localStockPlan, localizeBusinessReport, stockReport, validateBusinessArgs } from '../services/assistant-business.js';
-import { productSearchQueryTerms } from '../utils/productSearch.js';
+import { localPaymentPlan, localizePaymentReport, paymentReport, validatePaymentPlan } from '../services/assistant-payments.js';
+import { assistantTransactionReport, localTransactionPlan, localizeTransactionReport, validateTransactionPlan } from '../services/assistant-transactions.js';
+import { isMultiReportQuestion, localGuideTopic, localStockLookup } from '../services/assistant-knowledge.js';
+import { productSearchQueryTerms, productSearchTerms } from '../utils/productSearch.js';
 import { formatTeamActivity, summarizeDemoTeam, teamActivityWindow, teamEventPipeline, teamSessionPipeline } from '../services/team-activity.js';
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value || 0));
@@ -295,8 +298,11 @@ export function registerInventoryAssistantRoutes(context) {
     const filter = { active: { $ne: false }, searchTerms: { $all: terms.map(term => new RegExp('^' + term)) } };
     const products = context.dataSource === 'mongodb'
       ? await context.Product.find(filter).select('sku name brand category locations -_id').sort({ sku: 1 }).limit(21).maxTimeMS(5000).lean()
-      : (context.demoProductStore || []).filter(product => product.active !== false && [product.sku, product.name, product.brand, product.category, ...(product.oe || [])]
-        .some(value => terms.every(term => String(value || '').toLowerCase().includes(term)))).slice(0, 21);
+      : (context.demoProductStore || []).filter(product => {
+        if (product.active === false) return false;
+        const indexed = productSearchTerms(product);
+        return terms.every(term => indexed.some(value => value.startsWith(term)));
+      }).slice(0, 21);
     const rows = products.slice(0, 20).map(product => {
       const stock = new Map();
       for (const location of product.locations || []) {
@@ -446,6 +452,20 @@ export function registerInventoryAssistantRoutes(context) {
         return await fitmentReport(context, request.user, sku);
       }
       if (name === 'system_guide') return { ...guideReport(args.topic), guide: args.topic };
+      if (name === 'transaction_report') {
+        const plan = validateTransactionPlan(args);
+        if (!plan) return { error: 'Invalid transaction report parameters.' };
+        const source = [request.body?.question, ...(Array.isArray(request.body?.history) ? request.body.history.slice(-6).map(t => t?.text) : [])].join(' ').toLowerCase();
+        if (plan.query && !source.includes(plan.query.toLowerCase())) return { error: 'Please provide the exact reference or party.' };
+        return { ...await assistantTransactionReport(context, request.user, plan), transactionPlan: plan };
+      }
+      if (name === 'payment_report') {
+        const plan = validatePaymentPlan(args);
+        if (!plan) return { error: 'Invalid payment report parameters.' };
+        const source = [request.body?.question, ...(Array.isArray(request.body?.history) ? request.body.history.slice(-6).map(t => t?.text) : [])].join(' ').toLowerCase();
+        if (plan.query && !source.includes(plan.query.toLowerCase())) return { error: 'Please provide the exact buyer or reference.' };
+        return { ...await paymentReport(context, request.user, plan), paymentPlan: plan };
+      }
       if (name === 'business_records') {
         const plan = validateBusinessArgs(args);
         if (!plan) return { error: 'Invalid business report parameters.' };
@@ -471,28 +491,67 @@ export function registerInventoryAssistantRoutes(context) {
       const supplied = request.body?.previous;
       const previous = supplied && typeof supplied === 'object' ? validateAssistantPlan(supplied, [supplied.product || '', supplied.seller || ''].join(' ')) : null;
       const previousBusiness = validateBusinessArgs(request.body?.previousBusiness);
+      const previousPayment = validatePaymentPlan(request.body?.previousPayment);
       const business = localBusinessPlan(question, previousBusiness);
       const localQuestion = normalizeHindiQuestion(question);
       const direct = validateAssistantPlan(localAssistantPlan(localQuestion, previous), localQuestion, previous);
-      if (previousBusiness && business?.area && (isLanguageFollowup(question) || /^(?:and|what about|how about|aur|uska|uski)\b/i.test(question))) {
-        const report = await businessReport(context, request.user, business);
-        if (report.error) return response.status(403).json({ error: report.error });
-        const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
-        return response.json({ ...localizeBusinessReport(report, answerLanguage(question)), businessPlan: business,
-          ...(narrated.unavailable ? { source: 'records' } : narrated) });
+      let agent;
+      if (isMultiReportQuestion(question)) {
+        agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
       }
-      // Resolve explicit names and transaction questions against authorized records first.
-      if (!business && direct && (['identity', 'team_activity', 'packers', 'person', 'seller_history'].includes(direct.intent)
-        || (['last_sale', 'transactions'].includes(direct.intent) && direct.product)
-        || (previous && isLanguageFollowup(question)))) {
-        const report = await executePlan(direct, request);
-        // Session details remain on the server.
-        if (direct.intent === 'team_activity') return response.json({ ...report, source: 'records' });
-        const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
-        return response.json({ ...localizedReport(report, direct, question),
-          ...(narrated.unavailable ? { source: 'records' } : narrated) });
+      const combined = agent && !agent.unavailable && agent.reports.filter(report => !report.error).length >= 2;
+      if (!combined) {
+        const guide = localGuideTopic(question);
+        if (guide) return response.json({ ...localizeBusinessReport(guideReport(guide), answerLanguage(question), guide), source: 'records' });
+        const previousTransactions = validateTransactionPlan(request.body?.previousTransactions);
+        const transaction = localTransactionPlan(question, previousTransactions);
+        if (transaction) {
+          const report = await assistantTransactionReport(context, request.user, transaction);
+          if (report.error) return response.status(403).json({ error: report.error });
+          const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
+          return response.json({ ...localizeTransactionReport(report, answerLanguage(question)), transactionPlan: transaction,
+            ...(narrated.unavailable ? { source: 'records' } : narrated) });
+        }
+        const payment = localPaymentPlan(question, previousPayment);
+        if (payment) {
+          const report = await paymentReport(context, request.user, payment);
+          if (report.error) return response.status(403).json({ error: report.error });
+          return response.json({ ...localizePaymentReport(report, payment, answerLanguage(question)), paymentPlan: payment, source: 'records' });
+        }
+        const stockLookup = localStockLookup(question, request.body?.previousStock);
+        if (stockLookup) {
+          const report = await lookupStock(stockLookup, request);
+          const language = answerLanguage(question);
+          if (language !== 'en') {
+            report.answer = report.rows.length
+              ? (language === 'hi' ? 'मिलते हुए उत्पादों का उपलब्ध स्टॉक नीचे है।' : 'Matching products ka available stock neeche hai.')
+              : (language === 'hi' ? 'कोई मिलता हुआ उत्पाद नहीं मिला।' : 'Matching product nahi mila.');
+            report.note = language === 'hi' ? 'उपलब्ध स्टॉक में आरक्षित मात्रा शामिल नहीं है।' : 'Available stock mein reserved quantity shamil nahi hai.';
+          }
+          const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
+          return response.json({ ...report, stockPlan: stockLookup, ...(narrated.unavailable ? { source: 'records' } : narrated) });
+        }
+        if (previousBusiness && business?.area && (isLanguageFollowup(question) || /^(?:and|what about|how about|aur|uska|uski)\b/i.test(question))) {
+          const report = await businessReport(context, request.user, business);
+          if (report.error) return response.status(403).json({ error: report.error });
+          const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
+          return response.json({ ...localizeBusinessReport(report, answerLanguage(question)), businessPlan: business,
+            ...(narrated.unavailable ? { source: 'records' } : narrated) });
+        }
+        // Resolve explicit names and transaction questions against authorized records first.
+        if (!business && direct && (['identity', 'team_activity', 'packers', 'person', 'seller_history'].includes(direct.intent)
+          || (direct.intent === 'items' && direct.seller && !direct.product)
+          || (['last_sale', 'transactions'].includes(direct.intent) && direct.product)
+          || (previous && isLanguageFollowup(question)))) {
+          const report = await executePlan(direct, request);
+          // Session details remain on the server.
+          if (direct.intent === 'team_activity') return response.json({ ...report, source: 'records' });
+          const narrated = await summarizeInventoryReport({ question, report, history: request.body?.history });
+          return response.json({ ...localizedReport(report, direct, question),
+            ...(narrated.unavailable ? { source: 'records' } : narrated) });
+        }
       }
-      const agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
+      agent ||= await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
       if (!agent.unavailable) {
         const reports = agent.reports.filter(report => !report.error);
         const denied = agent.reports.find(report => report.error);
@@ -503,11 +562,15 @@ export function registerInventoryAssistantRoutes(context) {
         return response.json({ answer, rows: displayReports.length === 1 ? displayReports[0].rows || [] : [],
           ...(displayReports.length > 1 ? { reports: displayReports.map(({ answer, rows, note }) => ({ answer, rows, note })) } : {}),
           ...(displayReports.length === 1 ? { note: displayReports[0].note } : {}), plan: reports.findLast(report => report.plan)?.plan,
-          businessPlan: reports.findLast(report => report.businessPlan)?.businessPlan, source: agent.source || 'gemini' });
+          businessPlan: reports.findLast(report => report.businessPlan)?.businessPlan,
+          transactionPlan: reports.findLast(report => report.transactionPlan)?.transactionPlan,
+          paymentPlan: reports.findLast(report => report.paymentPlan)?.paymentPlan, source: agent.source || 'gemini' });
       }
       if (agent.reports?.length) {
         const report = agent.reports.find(item => !item.error);
-        if (report) return response.json({ ...(report.plan ? localizedReport(report, report.plan, question)
+        if (report) return response.json({ ...(report.transactionPlan ? localizeTransactionReport(report, answerLanguage(question))
+          : report.paymentPlan ? localizePaymentReport(report, report.paymentPlan, answerLanguage(question))
+          : report.plan ? localizedReport(report, report.plan, question)
           : localizeBusinessReport(report, answerLanguage(question), report.guide)), source: 'local' });
         if (agent.reports[0]?.error) return response.status(403).json({ error: agent.reports[0].error });
       }

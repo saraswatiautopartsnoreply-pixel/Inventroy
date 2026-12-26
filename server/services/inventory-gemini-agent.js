@@ -1,7 +1,7 @@
 const calls = [];
 const intents = ['sales', 'items', 'unpacked', 'demand', 'sellers', 'packers', 'last_sale', 'transactions', 'team_activity', 'person', 'seller_history'];
 const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
-const workflowInstructions = 'Understand Hindi in Devanagari, Roman Hinglish and English. Follow explicit language requests. Use natural Hindi for Hindi script or explicit Hindi requests, Roman Hindi for Hinglish, English for English. Preserve names, SKUs, dates and amounts exactly. Ask for clarification when names or periods are ambiguous. Use business_records for credit balances, purchases, supplier/customer dues and orders. Use system_guide for procedures. Never invent data or claim to change records. ';
+const workflowInstructions = 'Understand Hindi in Devanagari, Roman Hinglish and English. Follow explicit language requests. Use natural Hindi for Hindi script or explicit Hindi requests, Roman Hindi for Hinglish, English for English. Preserve names, SKUs, dates and amounts exactly. Ask for clarification when names or periods are ambiguous. Use business_records for credit balances, purchases, supplier/customer dues and orders. Use transaction_report for finance workspace postings, notes, cash movements and warehouse balances. Use payment_report for individual receipts and payment links. Use system_guide for procedures. For questions spanning distinct domains, use the relevant read-only tools for each requested part and explain any missing access or data. Never invent data or claim to change records. ';
 
 export function cleanAgentAnswer(value) {
   return String(value || '').replace(/\bgemini\b/gi, 'Saraswati AI').replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1')
@@ -26,6 +26,11 @@ export const inventoryAgentTools = [{
         query: { type: 'STRING', description: 'Product search terms.' },
         warehouse: { type: 'STRING', enum: ['ALL', 'KG', 'SPB', 'BG', 'PB'] },
       }, required: ['query', 'warehouse'] } },
+    { name: 'payment_report', description: 'Read recorded customer payments and payment links. Use received for who paid and how much, links for generated links, pending for links awaiting payment. Link creation does not confirm payment. Query is an exact buyer name, phone or order reference, or empty for everyone. Use all when no period is requested.',
+      parameters: { type: 'OBJECT', properties: {
+        mode: { type: 'STRING', enum: ['received', 'links', 'pending'] }, query: { type: 'STRING' },
+        period: { type: 'STRING', enum: periods }, warehouse: { type: 'STRING', enum: ['ALL', 'KG', 'SPB', 'BG', 'PB'] },
+      }, required: ['mode', 'query', 'period', 'warehouse'] } },
     { name: 'business_records', description: 'Read authorized credit buyer balances, purchases, supplier/customer dues, and sales order details. Use credit for pay-later buyers, purchases for supplier payables, customer receivables, direct delivery or purchase approvals, and orders for order status. Query is an exact name, phone, SKU or reference from the question or recent conversation, or empty for all. Use all for current balances unless a creation period is explicitly requested.',
       parameters: { type: 'OBJECT', properties: {
         area: { type: 'STRING', enum: ['credit', 'purchases', 'orders'] },
@@ -33,8 +38,15 @@ export const inventoryAgentTools = [{
         query: { type: 'STRING' }, period: { type: 'STRING', enum: periods },
         warehouse: { type: 'STRING', enum: ['ALL', 'KG', 'SPB', 'BG', 'PB'] }, side: { type: 'STRING', enum: ['supplier', 'customer', 'both'] },
       }, required: ['area', 'status', 'query', 'period', 'warehouse', 'side'] } },
+    { name: 'transaction_report', description: 'Read authorized finance workspace document postings, credit/debit notes, cash movements, current receivables/payables and pending Razorpay links by warehouse. Notes are reporting entries and do not change balances. Use business_records or payment_report for individual buyer payments.',
+      parameters: { type: 'OBJECT', properties: {
+        view: { type: 'STRING', enum: ['documents', 'cash', 'balances', 'links'] }, period: { type: 'STRING', enum: periods },
+        warehouse: { type: 'STRING', enum: ['ALL', 'KG', 'SPB', 'BG', 'PB'] },
+        side: { type: 'STRING', enum: ['all', 'credit', 'debit'] }, noteType: { type: 'STRING', enum: ['all', 'credit', 'debit'] },
+        query: { type: 'STRING', description: 'Exact reference or party from the question, or empty.' }
+      }, required: ['view', 'period', 'warehouse', 'side', 'noteType', 'query'] } },
     { name: 'system_guide', description: 'Explain how to use a Saraswati Inventory workflow. Use for navigation and procedures, never for live balances or sales.',
-      parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['system', 'credit', 'purchases', 'checkout', 'packing', 'inventory', 'payments', 'reports', 'fitment', 'website', 'team', 'settings'] } }, required: ['topic'] } },
+      parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['system', 'credit', 'purchases', 'checkout', 'packing', 'inventory', 'payments', 'reports', 'fitment', 'website', 'team', 'settings', 'transactions', 'imports', 'labels', 'vin', 'locations', 'cart', 'assistant', 'security'] } }, required: ['topic'] } },
     { name: 'stock_report', description: 'Read low-stock or out-of-stock products by available quantity and reorder point. Use inventory_lookup for a specific SKU, OE or brand.',
       parameters: { type: 'OBJECT', properties: { status: { type: 'STRING', enum: ['low', 'out'] },
         warehouse: { type: 'STRING', enum: ['ALL', 'KG', 'SPB', 'BG', 'PB'] } }, required: ['status', 'warehouse'] } },

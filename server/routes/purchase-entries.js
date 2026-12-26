@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { purchaseCatalogPricing, purchaseInput, purchasePaymentInput, purchaseScope, purchaseSettlement, purchaseTermsInput, receivePurchaseStock } from '../services/purchase-entries.js';
+import { purchaseCatalogPricing, purchaseOnlyInput, purchasePaymentInput, purchaseScope, purchaseSettlement, purchaseTermsInput, receivePurchaseStock } from '../services/purchase-entries.js';
 
 const failure = (message, status = 409) => Object.assign(new Error(message), { status });
 const sameBrand = (left, right) => String(left || '').trim().toUpperCase() === String(right || '').trim().toUpperCase();
@@ -40,26 +40,16 @@ export function registerPurchaseRoutes(context) {
       return response.json({ items: items.map(view), page, pages: Math.max(1, Math.ceil(total / limit)), total });
     } catch (error) { return next(error); }
   });
-  app.get('/api/purchases/product', requireAuth, requireInquiry, async (request, response, next) => {
-    try {
-      const sku = String(request.query.sku || '').trim().toUpperCase();
-      if (!sku || sku.length > 80) return response.status(400).json({ error: 'Enter a valid SKU.' });
-      const product = await findProductBySku(sku);
-      return response.json({ product: product ? { sku: product.sku, brand: product.brand, name: product.name, category: product.category,
-        unit: product.unit, oe: product.oe || [], gstRate: product.gstRate } : null });
-    } catch (error) { return next(error); }
-  });
   app.post('/api/purchases', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       if (!scopeFor(request, response)) return;
-      const input = purchaseInput(request.body, request.user);
+      const input = purchaseOnlyInput(request.body, request.user);
       if (input.error) return response.status(400).json({ error: input.error });
       const lines = input.value.items || [input.value];
       for (const line of lines) {
         const product = await findProductBySku(line.sku);
         if (product?.active === false) return response.status(409).json({ error: `${line.sku} is inactive. Ask a manager to reactivate it first.` });
         if (product && !sameBrand(product.brand, line.brand)) return response.status(409).json({ error: `${line.sku} belongs to a different brand.` });
-        if (!product && !line.name) return response.status(400).json({ error: `Enter a product name for ${line.sku}.` });
         if (product) Object.assign(line, { name: product.name, category: product.category, unit: product.unit });
       }
       const entry = { ...input.value,
@@ -104,7 +94,7 @@ export function registerPurchaseRoutes(context) {
             const product = session ? await findProductBySku(line.sku, session) : context.demoProductStore.find(item => item.sku === line.sku);
             if (product?.active === false) throw failure(`${line.sku} is inactive. Reactivate it before confirming.`);
             if (product && !sameBrand(product.brand, line.brand)) throw failure(`${line.sku} belongs to a different brand.`);
-            const pricing = entry.items?.length
+            const pricing = entry.items?.length && entry.customerSaleTotal != null
               ? { price: Number(line.customerUnitPrice || 0), priceIncludesGst: true } : purchaseCatalogPricing(entry);
             const data = product ? null : validateProduct({ sku: line.sku, brand: line.brand, name: line.name, category: line.category,
               unit: line.unit, oe: line.oe, gstRate: line.gstRate, ...pricing, cost: line.unitCost, locations: [] });
@@ -157,6 +147,9 @@ export function registerPurchaseRoutes(context) {
       const entry = await findEntry(request.params.id, scope);
       if (!entry) return response.status(404).json({ error: 'Purchase not found.' });
       if (entry.status === 'rejected') return response.status(409).json({ error: 'Rejected purchases cannot be changed.' });
+      if (!entry.customer && entry.customerSaleTotal == null && (input.value.customer || input.value.customerSaleTotal != null
+        || input.value.customerAddress || input.value.customerDueDate))
+        return response.status(400).json({ error: 'Customer details belong in a sales order.' });
       if (entry.items?.length) {
         const total = entry.items.reduce((sum, line) => sum + Math.round(Number(line.customerUnitPrice || 0) * 100) * Number(line.customerQuantity || 0), 0);
         input.value.customerSaleTotal = total ? total / 100 : null;

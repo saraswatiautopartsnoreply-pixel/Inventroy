@@ -106,6 +106,21 @@ export function purchaseInput(body, user) {
     delivery: body.delivery, ...terms.value, supplierReference: clean(body.supplierReference, 100), notes: clean(body.notes, 1000) } };
 }
 
+// New purchases always enter warehouse stock. Keep the legacy parser for
+// existing direct-delivery entries and their settlement records.
+export function purchaseOnlyInput(body, user) {
+  const hasCustomer = ['customer', 'customerAddress', 'customerSaleTotal', 'customerDueDate'].some(key => String(body?.[key] ?? '').trim() !== '')
+    || (body?.customerMethod && body.customerMethod !== 'credit')
+    || (Array.isArray(body?.items) && body.items.some(line => Number(line?.customerQuantity || 0) !== 0
+      || String(line?.customerUnitPrice ?? '').trim() !== ''));
+  if (hasCustomer || (body?.delivery && body.delivery !== 'store'))
+    return { error: 'New purchases are for warehouse stock only. Record customer sales through Sell.' };
+  return purchaseInput({ ...body, delivery: 'store', customer: '', customerAddress: '', customerSaleTotal: '',
+    customerDueDate: '', customerMethod: 'credit', ...(Array.isArray(body?.items) ? {
+      items: body.items.map(line => line && typeof line === 'object' ? { ...line, customerQuantity: 0, customerUnitPrice: '' } : line),
+    } : {}) }, user);
+}
+
 export function purchaseCatalogPricing(entry) {
   if (entry.customerSaleTotal != null && Number(entry.customerSaleTotal) > 0 && Number(entry.quantity) > 0) {
     return { price: Math.round(toPaise(entry.customerSaleTotal) / Number(entry.quantity)) / 100, priceIncludesGst: true };

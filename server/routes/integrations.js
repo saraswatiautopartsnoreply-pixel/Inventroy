@@ -1,3 +1,5 @@
+import { saveWithOrderReferences } from '../services/order-references.js';
+
 export function registerIntegrationRoutes(context) {
   const {
     Order,
@@ -176,7 +178,8 @@ export function registerIntegrationRoutes(context) {
           const initialOrderStatus = requestedStatus === 'cancelled' ? 'cancelled' : 'ready_to_pack';
           const order = { orderNumber: `WC-${remote.id}`, invoiceNumber: createOrderNumber('INV'), source: 'woocommerce', wooCommerceStatus: requestedStatus, createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, wooCommerceId: remote.id, customer: { name: customerName, email: remote.billing?.email || '', phone: remote.billing?.phone || '', address: [remote.billing?.address_1, remote.billing?.address_2, remote.billing?.city, remote.billing?.state, remote.billing?.postcode].filter(Boolean).join(', '), gstin: '' }, warehouse, items, subtotal, discountAmount, shippingAmount, taxRate: subtotal ? Number(((taxAmount / subtotal) * 100).toFixed(2)) : 0, taxAmount, total, paymentMethod: 'woocommerce', paymentStatus: customerPaymentStatus, amountPaid, balanceDue: Math.max(0, total - amountPaid), status: initialOrderStatus, assignedTo: '', assignedName: '', statusHistory: [{ status: initialOrderStatus, userId: request.user.id, userName: request.user.name, note: requestedStatus === 'cancelled' ? 'Imported from WooCommerce cancellation list; contact the customer to confirm' : 'Received from website; waiting for warehouse and packer assignment' }] };
           let created;
-          if (context.dataSource === 'mongodb') [created] = await Order.create([order]);
+          if (context.dataSource === 'mongodb') [created] = await saveWithOrderReferences(
+            order, createOrderNumber, () => Order.create([order]), { generatedOrderNumber: false });
           else { created = { ...order, id: `woo-order-${remote.id}`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; context.demoOrders.unshift(created); }
           if (requestedStatus === 'processing') await recordActivityEvent('sale_created', created, request.user);
           imported += 1;

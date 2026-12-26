@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { creditBalance, creditScope, paymentLinkAmount, verifiedLinkPayment } from '../services/credit-buyers.js';
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
+import { transactionScope, WAREHOUSES } from '../services/transactions.js';
 
 export function registerSystemRoutes(context) {
   const demoLinkLocks = new Set();
@@ -16,6 +17,7 @@ export function registerSystemRoutes(context) {
     loadSystemSettings,
     mongoose,
     normalizeOrder,
+    production,
     publicIntegrationSettings,
     requireAdmin,
     requireAuth,
@@ -46,6 +48,61 @@ export function registerSystemRoutes(context) {
     }
     return true;
   }
+
+  app.post('/api/transactions/refresh', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = transactionScope(request.user);
+      if (!scope) return response.status(403).json({ error: 'Transaction access requires an Admin or Store Manager.' });
+      const items = request.body?.items;
+      if (!Array.isArray(items) || !items.length || items.length > 30
+        || items.some(item => !['order', 'standalone'].includes(item?.type) || !mongoose.isValidObjectId(item.id)))
+        return response.status(400).json({ error: 'Select up to 30 valid links to refresh.' });
+      const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
+      if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured.' });
+      const unique = [...new Map(items.map(item => [item.type + ':' + item.id, item])).values()];
+      let checked = 0, updated = 0, failed = 0;
+      const active = ['created', 'issued', 'partially_paid'];
+      const verify = async item => {
+        try {
+          const order = item.type === 'order';
+          const record = order
+            ? await Order.findOne({ _id: item.id, ...scope, 'paymentLink.status': { $in: active } }).lean()
+            : await PaymentLink.findOne({ _id: item.id, ...scope, status: { $in: active } }).lean();
+          const id = order ? record?.paymentLink?.id : record?.razorpayId;
+          if (!id) { failed++; return; }
+          const result = await fetch('https://api.razorpay.com/v1/payment_links/' + encodeURIComponent(id), {
+            headers: { Authorization: 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64') },
+            signal: AbortSignal.timeout(15000),
+          });
+          const link = await result.json().catch(() => ({}));
+          const expected = order ? record.paymentLink.amountPaise : record.amountPaise;
+          if (!result.ok || link.id !== id || link.currency !== 'INR' || Number(link.amount) !== expected
+            || !Number.isSafeInteger(Number(link.amount_paid)) || Number(link.amount_paid) < 0 || Number(link.amount_paid) > expected
+            || Number(link.amount_paid) < Number(order ? Math.max(0, (Number(record.amountPaid || 0) - (record.paymentLink.basePaid || 0)) * 100) : record.amountPaidPaise || 0) - 0.001
+            || (link.status === 'paid' && Number(link.amount_paid) !== expected)
+            || (link.status === 'partially_paid' && (Number(link.amount_paid) <= 0 || Number(link.amount_paid) >= expected))
+            || !['created', 'issued', 'partially_paid', 'paid', 'cancelled', 'expired'].includes(link.status)) { failed++; return; }
+          checked++;
+          if (order) {
+            const event = link.status === 'paid' ? 'payment_link.paid' : link.status === 'partially_paid' ? 'payment_link.partially_paid' : '';
+            if (await applyVerifiedOrderPayment(record, link, event)) updated++;
+            else if (['cancelled', 'expired'].includes(link.status)) {
+              const result = await Order.updateOne({ _id: record._id, 'paymentLink.id': id, 'paymentLink.status': { $in: active } },
+                { $set: { 'paymentLink.status': link.status } });
+              updated += result.modifiedCount;
+            }
+          } else if (record.status !== link.status || record.amountPaidPaise !== Number(link.amount_paid)) {
+            const result = await PaymentLink.updateOne({ _id: record._id, status: record.status, amountPaidPaise: record.amountPaidPaise },
+              { $set: { status: link.status, amountPaidPaise: Number(link.amount_paid),
+                ...(link.status === 'paid' ? { lastFailureAt: null, lastFailureReason: '' } : {}) } });
+            updated += result.modifiedCount;
+          }
+        } catch { failed++; }
+      };
+      for (let i = 0; i < unique.length; i += 4) await Promise.all(unique.slice(i, i + 4).map(verify));
+      return response.json({ checked, updated, failed });
+    } catch (error) { return next(error); }
+  });
 
   app.post('/api/orders/:id/payment-link/verify', requireAuth, requireInquiry, async (request, response, next) => {
     try {
@@ -246,6 +303,9 @@ export function registerSystemRoutes(context) {
     try {
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });
+      const warehouse = String(request.body?.warehouse || (request.user.role !== 'Admin' ? request.user.warehouse : '') || '').toUpperCase();
+      if ((warehouse && !WAREHOUSES.includes(warehouse)) || (request.user.role !== 'Admin' && (!warehouse || warehouse !== request.user.warehouse)))
+        return response.status(403).json({ error: 'Choose an authorized warehouse.' });
       const amount = Number(request.body?.amount);
       const amountPaise = Math.round(amount * 100);
       if (!Number.isFinite(amount) || amount <= 0 || amountPaise < 1) return response.status(400).json({ error: 'Enter a payment amount greater than ₹0.' });
@@ -279,7 +339,7 @@ export function registerSystemRoutes(context) {
       const result = await razorpayResponse.json().catch(() => ({}));
       if (!razorpayResponse.ok) return response.status(502).json({ error: result.error?.description || 'Razorpay could not create the payment link.' });
       const record = {
-        razorpayId: result.id, url: result.short_url, referenceId, description, amountPaise,
+        razorpayId: result.id, url: result.short_url, referenceId, description, amountPaise, warehouse,
         amountPaidPaise: Number(result.amount_paid || 0), status: result.status || 'created', customer,
         expiresAt: expireBy || null, createdById: request.user.id, createdByName: request.user.name,
       };

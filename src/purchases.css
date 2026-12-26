@@ -19,6 +19,19 @@
 .purchase-price-preview { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, #397ce8 10%, var(--surface)); font-size: 13px; }
 .purchase-price-preview span { color: var(--muted); }
 .purchase-product-line { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 12px; margin: 12px 0; }
+.purchase-product-search { position: relative; margin-bottom: 12px; }
+.purchase-search-input { position: relative; }
+.purchase-search-input > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.purchase-search-input input { padding-left: 36px !important; }
+.purchase-search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; max-height: 260px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: 0 8px 24px #0003; }
+.purchase-search-results button { display: grid; gap: 3px; width: 100%; text-align: left; padding: 9px 12px; border: 0;
+  background: transparent; color: var(--ink); cursor: pointer; }
+.purchase-search-results button + button { border-top: 1px solid var(--line); }
+.purchase-search-results button:hover, .purchase-search-results button[aria-selected="true"] { background: color-mix(in srgb, #397ce8 14%, var(--surface)); }
+.purchase-search-results small, .purchase-search-results p { color: var(--muted); }
+.purchase-search-results p { margin: 0; padding: 12px; font-size: 13px; }
+.purchase-product-search + .helper-text { margin: 0 0 10px; }
 .purchase-line-heading, .purchase-allocation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .purchase-line-heading { justify-content: space-between; margin-bottom: 10px; }
 .purchase-allocation { margin-top: 12px; padding: 10px; border-radius: 8px; background: color-mix(in srgb, #397ce8 8%, var(--surface)); }

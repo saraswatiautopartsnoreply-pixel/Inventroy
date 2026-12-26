@@ -73,6 +73,14 @@ const orderSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false });
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ updatedAt: -1, _id: -1 });
+orderSchema.index({ warehouse: 1, updatedAt: -1, _id: -1 });
+orderSchema.index({ createdById: 1, updatedAt: -1, _id: -1 });
+orderSchema.index({ assignedTo: 1, warehouse: 1, updatedAt: -1, _id: -1 });
+orderSchema.index({ warehouse: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ createdById: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ assignedTo: 1, warehouse: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ source: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ creditSale: 1, createdAt: -1 });
 orderSchema.index({ paymentMethod: 1, createdAt: -1 });

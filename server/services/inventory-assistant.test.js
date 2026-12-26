@@ -80,6 +80,40 @@ test('named item reports filter seller and category before grouping', () => {
   assert.ok(pipeline[0].$match.$or.some(match => match['items.sku']?.$in?.includes('ABC')));
 });
 
+test('preserves complete salesperson names before sell and in sales history questions', () => {
+  for (const question of ['What did Audit Sales Person sell?', 'What items did Vinod Sir sell?', 'What has Vivek Azad sold?']) {
+    const plan = localAssistantPlan(question);
+    assert.equal(plan.intent, 'items');
+    assert.equal(plan.seller, question.includes('Audit') ? 'Audit Sales Person' : question.includes('Vinod') ? 'Vinod Sir' : 'Vivek Azad');
+    assert.equal(plan.period, 'all');
+    assert.equal(validateAssistantPlan(plan, question)?.seller, plan.seller);
+  }
+  assert.equal(localAssistantPlan('Vivek Azad sales history').seller, 'Vivek Azad');
+  assert.equal(localAssistantPlan('Sales history for Vinod Sir').seller, 'Vinod Sir');
+  assert.equal(localAssistantPlan('What did we sell today?').seller, '');
+});
+
+test('named item questions query the matching salesperson in the assistant endpoint', async () => {
+  const savedKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    let handler, pipeline, result;
+    registerInventoryAssistantRoutes({ app: { post: (_path, _auth, _limit, fn) => { handler = fn; } },
+      requireAuth: () => {}, rateLimit: () => () => {}, dataSource: 'mongodb',
+      ActivityEvent: { aggregate(value) {
+        pipeline = value;
+        return { option: async () => [{ _id: 'SKU-1', name: 'Air filter', units: 2, total: 200 }] };
+      } } });
+    const response = { set() {}, status(code) { assert.equal(code, 200); return this; }, json(value) { result = value; return value; } };
+    await handler({ user: { role: 'Admin', id: 'admin' }, body: { question: 'What did Audit Sales Person sell?' } },
+      response, error => { throw error; });
+    assert.equal(pipeline[0].$match.actorName.$regex, '^Audit Sales Person$');
+    assert.equal(result.rows[0].label, 'Air filter');
+  } finally {
+    if (savedKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = savedKey;
+  }
+});
+
 test('rejects sales rankings for salespeople before querying the database', async () => {
   let handler;
   registerInventoryAssistantRoutes({ app: { post: (_path, ...handlers) => { handler = handlers.at(-1); } },

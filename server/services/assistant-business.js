@@ -4,6 +4,7 @@ import { groupCreditOrders, loadCreditOrderMetadata } from './checkout-credit.js
 import { purchaseScope, purchaseSettlement } from './purchase-entries.js';
 import { LocalFitment } from '../models/LocalFitment.js';
 import { findCompactFitments } from './compact-fitments.js';
+import { extraGuides, extraGuidesHi, extraGuidesHinglish } from './assistant-knowledge.js';
 
 const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(n || 0));
 const clean = value => String(value || '').trim().toLowerCase();
@@ -97,8 +98,9 @@ export async function businessReport(context, user, input) {
 }
 
 export const systemGuides = {
+  ...extraGuides,
   credit: 'Choose Credit / pay later at checkout. When a name, phone or GSTIN matches an outstanding buyer, select Use this buyer to link the sale. Credit Buyer groups orders and shows combined dues. Record payments against the individual sale. Razorpay payments change the balance after verification.',
-  purchases: 'Purchase records supplier costs and optional customer allocations. Choose store receipt or direct delivery. A manager confirms or rejects the entry. Supplier and customer payments are tracked independently in Purchase.',
+  purchases: 'Purchase records supplier costs and warehouse receipts. Search inventory to fill product details, enter quantities and costs, and set supplier payment terms. A manager confirms receipt or rejects the entry. Record customer sales separately through Sell. Older direct-delivery entries retain their recorded details.',
   checkout: 'Use New sale / cart or the top cart button. Select the warehouse, customer, products, quantities, prices and GST. Choose a payment method. Salespeople submit for manager approval. Managers assign an approved packer.',
   packing: 'Open Packing to see assigned orders. The packer accepts the order, starts packing and marks it packed. Authorized managers can advance shipping and completion.',
   inventory: 'Search Inventory by SKU, OE, brand or product name. Warehouse availability excludes reserved stock. Use Purchase to receive new stock or record direct delivery. Local Fitment and VIN Decoder help check vehicle applications.',
@@ -137,11 +139,13 @@ export function localBusinessPlan(question, previous = null) {
     : /inventory|stock|स्टॉक/.test(q) ? 'inventory' : '';
   if (topic && /how (?:do|to|does)|how can|kaise|kaisa|कैसे|किस तरह|where (?:is|can)|steps|guide|what is (?:credit|purchase|razorpay|fitment|woocommerce)/.test(q)) return { guide: topic };
   if (['fitment', 'website', 'team', 'settings'].includes(topic)) return null;
-  let area = topic === 'credit' ? 'credit' : topic === 'purchases' ? 'purchases' : '';
+  const buyerBalance = /\b(?:owe|owes|owed|owing|outstanding|unpaid|balance|due|baki|baaki)\b|बकाया|बाकी/i.test(q)
+    && /\b(?:buyers?|customers?|credit|owe|owes|owed|owing|balance)\b|ग्राहक|उधार|क्रेडिट|\b(?:ka|ki|ke)\s+(?:due|baki|baaki)\b|(?:का|की|के)\s+(?:बकाया|बाकी)/i.test(q);
+  let area = topic === 'purchases' ? 'purchases' : topic === 'credit' || buyerBalance ? 'credit' : '';
   if (!area && /\b(orders?|ऑर्डर)\b/i.test(q) && /status|order no|order number|ऑर्डर.*स्थिति/.test(q)) area = 'orders';
   if (!area) return null;
   const status = /overdue|late|expired|समय.*पार|तारीख.*निकल/.test(q) ? 'overdue'
-    : /outstanding|unpaid|due|baki|baaki|बाकी|बकाया|पैसे/.test(q) ? 'outstanding'
+    : /outstanding|unpaid|due|\bowes?\b|\bowed\b|\bowing\b|\bbalance\b|baki|baaki|बाकी|बकाया|पैसे/.test(q) ? 'outstanding'
     : /pending|approval|लंबित|मंजूरी/.test(q) ? 'pending' : /paid|भुगतान हो/.test(q) ? 'paid' : 'all';
   const validStatus = statuses[area].includes(status) ? status : area === 'orders' && status === 'pending' ? 'pending_approval' : 'all';
   const days = q.match(/\b(\d+)\s*(?:days?|din)\b|(\d+)\s*दिन/);
@@ -150,10 +154,11 @@ export function localBusinessPlan(question, previous = null) {
   const period = /yesterday|कल/.test(q) ? 'yesterday' : /today|आज|aaj/.test(q) ? 'today'
     : [7, 30, 60, 90, 120, 150, 180, 210].includes(duration) ? `${duration}d` : /week|hafte/.test(q) ? '7d' : 'all';
   const warehouse = String(question).toUpperCase().match(/\b(KG|SPB|BG|PB)\b/)?.[1] || 'ALL';
-  const name = question.match(/\b(?:for|of)\s+([a-z][a-z .'-]{1,60}?)(?=\s+(?:today|yesterday|last|in|please)\b|[?.,]|$)/i)?.[1]
-    || question.match(/^([a-z][a-z .'-]{1,60}?)\s+(?:ka|ki|ke)\s+(?:kitna|kitne|due|baki|baaki)/i)?.[1]
+  const name = (area === 'credit' && question.match(/\b(?:does|did)\s+([\p{L}][\p{L}\p{M} .'-]{1,60}?)\s+(?:owe|owed|still owe)\b/iu)?.[1])
+    || question.match(/\b(?:for|of)\s+([\p{L}][\p{L}\p{M} .'-]{1,60}?)(?=\s+(?:today|yesterday|last|in|please)\b|[?.,]|$)/iu)?.[1]
+    || question.match(/^(?:mujhe\s+)?([\p{L}][\p{L}\p{M} .'-]{1,60}?)\s+(?:ka|ki|ke|को|का|की|के)\s+(?:kitna|kitne|due|baki|baaki|कितना|कितने|बकाया|बाकी)/iu)?.[1]
     || question.match(/\b(?:SO|INV|PUR)-[a-z0-9-]+\b/i)?.[0] || '';
-  const genericName = /\b(?:all|everyone|last|today|yesterday|this|the|mujhe|sabhi|sab|credit|buyers?|customers?|purchases?|suppliers?|orders?)\b/i.test(name);
+  const genericName = /^(?:(?:all|everyone|last|today|yesterday|this|the|mujhe|sabhi|sab|credit|buyers?|customers?|purchases?|suppliers?|orders?|ka|ki|ke)\s*)+$/i.test(name);
   return { area, status: validStatus, query: genericName ? '' : name.trim().slice(0, 80), period, warehouse,
     side: /supplier|vendor|सप्लायर/.test(q) ? 'supplier' : /customer|buyer|ग्राहक/.test(q) && area === 'purchases' ? 'customer' : 'both' };
 }
@@ -208,8 +213,9 @@ export async function stockReport(context, user, args) {
 }
 
 const guidesHi = {
+  ...extraGuidesHi,
   credit: 'चेकआउट में Credit / pay later चुनें। नाम, फोन या GSTIN मिलने पर Use this buyer से बिक्री जोड़ें। Credit Buyer में कुल बकाया दिखता है। हर बिक्री का भुगतान अलग दर्ज करें। Razorpay की पुष्टि के बाद ही बकाया बदलता है।',
-  purchases: 'Purchase में सप्लायर की लागत और ग्राहक के लिए उत्पाद जोड़ें। स्टोर या सीधे ग्राहक को डिलीवरी चुनें। मैनेजर एंट्री की पुष्टि करता है। दोनों पक्षों के भुगतान अलग दर्ज होते हैं।',
+  purchases: 'Purchase में सप्लायर, वेयरहाउस, उत्पाद की मात्रा और लागत भरें। Inventory से उत्पाद खोजकर विवरण भर सकते हैं। मैनेजर माल मिलने की पुष्टि करता है। ग्राहक की बिक्री Sell में अलग दर्ज करें। पुरानी एंट्री का विवरण सुरक्षित रहता है।',
   checkout: 'New sale / cart में ग्राहक, वेयरहाउस, उत्पाद, कीमत और GST भरें। भुगतान का तरीका चुनें। सेल्सपर्सन की बिक्री मैनेजर की मंजूरी के लिए जाती है।',
   packing: 'Packing में असाइन किए गए ऑर्डर खोलें। पैकर ऑर्डर स्वीकार करके पैक होने पर Mark packed चुनता है।',
   inventory: 'Inventory में SKU, OE, ब्रांड या नाम से खोजें। उपलब्ध स्टॉक में आरक्षित मात्रा घटाई जाती है। वाहन की जानकारी Local Fitment और VIN Decoder में देखें।',
@@ -222,8 +228,9 @@ const guidesHi = {
   system: 'Saraswati Inventory में स्टॉक, खरीद, बिक्री, पैकिंग, Credit Buyer, भुगतान और रिपोर्ट उपलब्ध हैं। असिस्टेंट केवल अनुमति वाले रिकॉर्ड पढ़ता है।',
 };
 const guidesHinglish = {
+  ...extraGuidesHinglish,
   credit: 'Checkout mein Credit / pay later chunein. Naam, phone ya GSTIN match hone par Use this buyer se sale link karein. Credit Buyer mein combined due dikhega. Har sale ka payment alag record hota hai.',
-  purchases: 'Purchase mein supplier cost aur customer ke products add karein. Store ya direct delivery chunein. Manager entry confirm karta hai. Supplier aur customer ke payments alag track hote hain.',
+  purchases: 'Purchase mein supplier, warehouse, product quantity aur cost bharein. Inventory search se product details fill karein. Manager receipt confirm karta hai. Customer ki sale Sell mein alag record karein. Purani entries ke details safe rehte hain.',
   checkout: 'New sale / cart mein customer, warehouse, products, price aur GST bharein. Payment method chunein. Salesperson ki sale manager approval ke liye jaati hai.',
   packing: 'Packing mein assigned order kholein. Packer order accept karke packed hone par Mark packed chunta hai.',
   inventory: 'Inventory mein SKU, OE, brand ya naam se search karein. Available stock mein reserved quantity minus hoti hai. Fitment ke liye Local Fitment ya VIN Decoder dekhein.',
