@@ -7,9 +7,9 @@ const labels = { pending: 'Awaiting confirmation', received: 'Received in store'
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const methods = { credit: 'Credit / pay later', cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card' };
 const initialTerms = { supplier: '', customer: '', customerAddress: '', supplierMethod: 'credit', customerMethod: 'credit', supplierDueDate: '', customerDueDate: '', customerSaleTotal: '' };
-function PaymentTermsFields({ form, change, delivery, itemTotal, multi = false }) {
+function PaymentTermsFields({ form, change, delivery, itemTotal, multi = false, linkedSupplier = false }) {
   return <div className="purchase-terms-grid">
-    <label className="field"><span>Supplier / seller party</span><input required maxLength={160} value={form.supplier} onChange={e => change('supplier', e.target.value)} /></label>
+    <label className="field"><span>Supplier / seller party</span><input required readOnly={linkedSupplier} maxLength={160} value={form.supplier} onChange={e => change('supplier', e.target.value)} /></label>
     <label className="field"><span>Supplier payment method</span><select value={form.supplierMethod} onChange={e => change('supplierMethod', e.target.value)}>{Object.entries(methods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     <label className="field"><span>Supplier due date · optional</span><input type="date" value={form.supplierDueDate} onChange={e => change('supplierDueDate', e.target.value)} /></label>
     <label className="field"><span>Customer {delivery === 'direct' || itemTotal > 0 ? '' : '· optional'}</span><input required={delivery === 'direct' || itemTotal > 0 || Boolean(form.customerSaleTotal)} maxLength={160} value={form.customer} onChange={e => change('customer', e.target.value)} /></label>
@@ -51,17 +51,18 @@ function PurchasePayments({ entry, api, onChanged }) {
         {balance.totalPaise == null ? <p>Customer amount not tracked</p> : <>
           <p>Total {money(balance.totalPaise / 100)} · {party === 'supplier' ? 'Paid' : 'Received'} {money(balance.paidPaise / 100)}</p>
           <p><b>Outstanding {money(balance.duePaise / 100)}</b> · {balance.status}</p>
+          {confirmed && balance.duePaise > 0 && entry[party + 'Method'] !== 'credit' && <small>Payment method selected · record actual payments below.</small>}
           {entry[party + 'DueDate'] && <small>Due {entry[party + 'DueDate']}</small>}
-          {confirmed && balance.duePaise > 0 && entry[party] && <button className="button button-quiet button-small" type="button" onClick={() => startPayment(party, balance)}>{party === 'supplier' ? 'Record supplier payment' : 'Record customer receipt'}</button>}
+          {confirmed && balance.duePaise > 0 && entry[party] && <button className="button button-quiet button-small" type="button" onClick={() => startPayment(party, balance)}>{party === 'supplier' ? entry.supplierMethod === 'cash' ? 'Record cash payment' : 'Record supplier payment' : 'Record customer receipt'}</button>}
         </>}
         {payments.map((payment, index) => <small key={payment._id || index}>{money(payment.amountPaise / 100)} · {methods[payment.method] || payment.method} · {new Date(payment.recordedAt).toLocaleDateString('en-IN')}{payment.reference ? ' · ' + payment.reference : ''} · {payment.recordedByName}</small>)}
       </section>;
     })}</div>
     {entry.status !== 'rejected' && <button className="button button-quiet button-small" type="button" onClick={() => { setEditing(!editing); setSide(''); setError(''); }}>Edit payment details</button>}
     {editing && <form className="purchase-review" onSubmit={event => save(event, true)}>
-      {legacyCustomer ? <PaymentTermsFields form={terms} change={change} delivery={entry.delivery} multi={Boolean(entry.items?.length)} itemTotal={entry.customerSaleTotal || 0} />
+      {legacyCustomer ? <PaymentTermsFields form={terms} change={change} delivery={entry.delivery} multi={Boolean(entry.items?.length)} linkedSupplier={Boolean(entry.supplierAccountId)} itemTotal={entry.customerSaleTotal || 0} />
         : <div className="purchase-terms-grid">
-          <label className="field"><span>Supplier</span><input required maxLength={160} value={terms.supplier} onChange={e => change('supplier', e.target.value)} /></label>
+          <label className="field"><span>Supplier</span><input required readOnly={Boolean(entry.supplierAccountId)} maxLength={160} value={terms.supplier} onChange={e => change('supplier', e.target.value)} /></label>
           <label className="field"><span>Payment method</span><select value={terms.supplierMethod} onChange={e => change('supplierMethod', e.target.value)}>{Object.entries(methods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label className="field"><span>Due date · optional</span><input type="date" value={terms.supplierDueDate} onChange={e => change('supplierDueDate', e.target.value)} /></label>
         </div>}
@@ -85,12 +86,17 @@ function PurchaseRow({ entry, user, api, onChanged }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [recordPaid, setRecordPaid] = useState(false);
+  const [paidAmount, setPaidAmount] = useState('');
+  const [paidMethod, setPaidMethod] = useState('cash');
+  const [paidReference, setPaidReference] = useState('');
   const lines = entry.items?.length ? entry.items : null;
   const legacyCustomer = Boolean(entry.customer || entry.customerSaleTotal != null || entry.customerPayments?.length);
   const quantity = lines ? lines.reduce((sum, line) => sum + Number(line.quantity), 0) : entry.quantity;
   const review = async event => {
     event.preventDefault(); if (busy) return; setBusy(true); setError('');
-    try { await api('/purchases/' + encodeURIComponent(entry.id) + '/review', { method: 'POST', body: JSON.stringify({ action, rack, note }) }); onChanged(); }
+    try { await api('/purchases/' + encodeURIComponent(entry.id) + '/review', { method: 'POST', body: JSON.stringify({ action, rack, note,
+      ...(action === 'confirm' && recordPaid ? { supplierPayment: { amount: Number(paidAmount), method: paidMethod, reference: paidReference } } : {}) }) }); onChanged(); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   return <article className="purchase-row">
@@ -104,13 +110,20 @@ function PurchaseRow({ entry, user, api, onChanged }) {
       {entry.notes && <p>{entry.notes}</p>}{entry.reviewedByName && <p>Reviewed by {entry.reviewedByName} {entry.rack && '· ' + entry.rack} {entry.reviewNote && '· ' + entry.reviewNote}</p>}</details>
     <PurchasePayments entry={entry} api={api} onChanged={onChanged} />
     {entry.status === 'pending' && ['Admin', 'Store Manager'].includes(user.role) && <div className="purchase-actions">
-      <button className="button button-primary button-small" onClick={() => setAction('confirm')}><Check size={14} /> {entry.delivery === 'store' ? 'Confirm receipt' : 'Confirm sent'}</button>
+      <button className="button button-primary button-small" onClick={() => { setAction('confirm');
+        setRecordPaid(Boolean(entry.supplierMethod && entry.supplierMethod !== 'credit' && entry.settlement.supplier.duePaise > 0));
+        setPaidMethod(entry.supplierMethod && entry.supplierMethod !== 'credit' ? entry.supplierMethod : 'cash');
+        setPaidAmount(String(entry.settlement.supplier.duePaise / 100)); setPaidReference(''); }}><Check size={14} /> {entry.delivery === 'store' ? 'Confirm receipt' : 'Confirm sent'}</button>
       <button className="button button-quiet button-small" onClick={() => setAction('reject')}>Reject</button></div>}
     {action && <form className="purchase-review" onSubmit={review}>
       <p>{action === 'reject' ? 'Reject this purchase entry?' : entry.delivery === 'store' ? 'Confirm the goods have arrived at the store. Stock will increase.' : lines ? 'Confirm allocated units were sent to the buyer and all remaining units arrived at the store.' : 'Confirm the goods were sent to the customer. Store stock will remain unchanged.'}</p>
       {action === 'confirm' && (entry.delivery === 'store' || lines?.some(line => line.quantity > line.customerQuantity)) && <label className="field"><span>Rack · optional</span><input maxLength={120} value={rack} onChange={e => setRack(e.target.value)} placeholder="Leave blank if unassigned" /></label>}
+      {action === 'confirm' && <><label className="inline-check"><input type="checkbox" checked={recordPaid} onChange={e => setRecordPaid(e.target.checked)} /> Record supplier payment already made</label>
+        {recordPaid && <><label className="field"><span>Amount paid (₹)</span><input type="number" required min="0.01" step="0.01" max={entry.settlement.supplier.duePaise / 100} value={paidAmount} onChange={e => setPaidAmount(e.target.value)} /></label>
+          <label className="field"><span>Payment method</span><select value={paidMethod} onChange={e => setPaidMethod(e.target.value)}>{Object.entries(methods).filter(([key]) => key !== 'credit').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          <label className="field"><span>Payment reference · optional</span><input maxLength={200} value={paidReference} onChange={e => setPaidReference(e.target.value)} /></label></>}</>}
       <label className="field"><span>Review note · optional</span><input maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
-      <div className="purchase-actions"><button className="button button-primary button-small" disabled={busy}>Confirm</button><button type="button" className="button button-quiet button-small" onClick={() => setAction('')}>Cancel</button></div>
+      <div className="purchase-actions"><button className="button button-primary button-small" disabled={busy}>{action === 'confirm' && recordPaid ? 'Confirm & record payment' : 'Confirm'}</button><button type="button" className="button button-quiet button-small" onClick={() => setAction('')}>Cancel</button></div>
     </form>}{error && <p className="form-error" role="alert">{error}</p>}
   </article>;
 }

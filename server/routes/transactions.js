@@ -1,4 +1,5 @@
 import { loadTransactions, loadTransactionBalances, noteNumber, transactionNoteInput, transactionRange, transactionScope, WAREHOUSES } from '../services/transactions.js';
+import { resolvePartyAccount } from '../services/party-account-store.js';
 
 export function registerTransactionRoutes(context) {
   const { app, requireAuth, requireInquiry, TransactionNote, Order, PaymentLink, mongoose } = context;
@@ -83,7 +84,13 @@ export function registerTransactionRoutes(context) {
       if (!scope) return response.status(403).json({ error: 'Transaction access requires an Admin or Store Manager.' });
       const input = transactionNoteInput(request.body, scope);
       if (!input) return response.status(400).json({ error: 'Enter a valid warehouse, account, note type, amount, reference and reason.' });
-      const note = await TransactionNote.create({ ...input, number: noteNumber(input.type),
+      let partyAccountId = '';
+      if (request.body?.partyAccountId) {
+        const party = await resolvePartyAccount(request.body.partyAccountId, input.account === 'sales' ? 'customer' : 'supplier');
+        if (!party) return response.status(400).json({ error: 'Choose an active matching party account.' });
+        partyAccountId = String(party._id); input.party = party.name;
+      }
+      const note = await TransactionNote.create({ ...input, partyAccountId, number: noteNumber(input.type),
         recordedById: request.user.id, recordedByName: request.user.name });
       return response.status(201).json({ note });
     } catch (error) { return next(error); }
@@ -101,7 +108,7 @@ export function registerTransactionRoutes(context) {
         return response.status(409).json({ error: 'This note cannot be reversed again.' });
       const type = original.type === 'credit' ? 'debit' : 'credit';
       const note = await TransactionNote.create({ type, account: original.account, warehouse: original.warehouse,
-        amountPaise: original.amountPaise, reference: original.number, party: original.party, reason,
+        amountPaise: original.amountPaise, reference: original.number, party: original.party, partyAccountId: original.partyAccountId, reason,
         number: noteNumber(type), reversesId: String(original._id), recordedById: request.user.id, recordedByName: request.user.name });
       return response.status(201).json({ note });
     } catch (error) { if (error.code === 11000) return response.status(409).json({ error: 'This note was already reversed.' }); return next(error); }

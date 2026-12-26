@@ -4,6 +4,7 @@ import { calculateGstTotals, lineGstAmounts, productGstRate } from '../../../sha
 import { warehouses } from '../../data.js';
 import { productDisplayName, fmt, availableFor } from '../../utils/app-constants.js';
 import { api } from '../../services/api.js';
+import { AccountCustomerChoice } from '../accounts/PartyPicker.jsx';
 import { Modal } from '../Modal.jsx';
 import { useCreditBuyerWarning } from './CreditBuyerWarning.jsx';
 import { GstRateControl } from './GstRateControl.jsx';
@@ -15,6 +16,9 @@ export function QuickSaleModal({ product, packers, loading, allowZeroStockSales,
   const [warehouse, setWarehouse] = useState(user?.role === 'Store Manager' ? (user.warehouse || 'KG') : (stockLocations[0]?.warehouse || user?.warehouse || 'KG'));
   const warehouseOptions = user?.role === 'Store Manager' ? warehouses.filter((location) => location.code === user.warehouse) : warehouses;
   const [quantity, setQuantity] = useState(1);
+  const [useAccount, setUseAccount] = useState(false);
+  const [account, setAccount] = useState(null);
+  const selectAccount = value => { setAccount(value); setCustomerName(value?.name || ''); setCustomerPhone(value?.phone || ''); setCustomerAddress(value?.address || ''); setCustomerGstin(value?.gstin || ''); };
   const [customerName, setCustomerName] = useState('Walk-in customer');
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
@@ -39,14 +43,15 @@ export function QuickSaleModal({ product, packers, loading, allowZeroStockSales,
   const unassignedStock = product.locations.filter((location) => !location.warehouse).reduce((sum, location) => sum + Math.max(0, Number(location.qty || 0) - Number(location.reserved || 0)), 0);
   const submit = async (event) => {
     event.preventDefault(); if (!event.currentTarget.form?.reportValidity()) return; setError('');
+    if (useAccount && !account) { setError('Choose a saved customer account.'); return; }
     if (salePrice === '') { setError('Enter a sale price.'); return; }
     if (numericPrice === 0 && !complimentarySale) { setError('Check complimentary sale to sell this product for ₹0.'); return; }
     setSaving(true);
     try {
-      const customer = { name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim(), phone: customerPhone.trim() };
-      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod);
+      const customer = { email: useAccount ? account?.email || '' : '', name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim(), phone: customerPhone.trim() };
+      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod, useAccount);
       if (!buyerChoice) return;
-      await onSave({ warehouse, customer, ...buyerChoice, items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, gstRate, complimentarySale, updateCatalogPrice }], paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) });
+      await onSave({ warehouse, customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}), items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded, gstRate, complimentarySale, updateCatalogPrice }], paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : { packerId }) });
     }
     catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
@@ -60,10 +65,11 @@ export function QuickSaleModal({ product, packers, loading, allowZeroStockSales,
       if (index >= 0 && index < fields.length - 1) fields[index + 1].focus();
     }}>
       <div className="quick-sale-product"><span className="quick-sale-icon"><ShoppingCart size={20} /></span><div><strong>{productDisplayName(product)}</strong><small>{product.brand} · {product.sku} · {gstIncluded ? `GST ${gstRate}% included` : `plus ${gstRate}% GST`}</small></div><b>{fmt(numericPrice)}</b></div>
-      <label className="field"><span>Customer</span><input autoFocus value={customerName} onChange={(event) => setCustomerName(event.target.value)} required /></label>
+      <AccountCustomerChoice enabled={useAccount} onToggle={enabled => { setUseAccount(enabled); if (!enabled) setAccount(null); }} account={account} onChange={selectAccount} />
+      {!useAccount && <><label className="field"><span>Customer</span><input autoFocus value={customerName} onChange={(event) => setCustomerName(event.target.value)} required /></label>
       <label className="field"><span>Customer phone <small>Optional</small></span><input type="tel" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="Contact number" maxLength={40} /></label>
       <label className="field"><span>Customer address <small>Optional</small></span><input value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value)} placeholder="Billing / delivery address" maxLength={500} autoComplete="street-address" /></label>
-      <label className="field"><span>Customer GSTIN <small>Optional</small></span><input value={customerGstin} onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())} placeholder="Enter GST number" maxLength={15} autoCapitalize="characters" /></label>
+      <label className="field"><span>Customer GSTIN <small>Optional</small></span><input value={customerGstin} onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())} placeholder="Enter GST number" maxLength={15} autoCapitalize="characters" /></label></>}
       <label className="field"><span>Sale price per {product.unit || 'PCS'} (₹)</span><input type="number" min="0" step="0.01" required placeholder="Enter price" value={salePrice} onChange={(event) => { const next = event.target.value; setSalePrice(next); if (Number(next) > 0) setComplimentarySale(false); }} /></label>
       <GstRateControl rate={gstRate} onChange={setGstRate} />
       <label className="gst-checkbox-control"><input type="checkbox" checked={gstIncluded} onChange={(event) => setGstIncluded(event.target.checked)} /><span><strong>Price includes {gstRate}% GST</strong><small>{gstIncluded ? 'GST is included in the entered sale price.' : `${gstRate}% GST will be added to the entered sale price.`}</small></span></label>

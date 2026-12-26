@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { resolvePartyAccount } from '../services/party-account-store.js';
 import { purchaseCatalogPricing, purchaseOnlyInput, purchasePaymentInput, purchaseScope, purchaseSettlement, purchaseTermsInput, receivePurchaseStock } from '../services/purchase-entries.js';
 
 const failure = (message, status = 409) => Object.assign(new Error(message), { status });
@@ -43,7 +44,9 @@ export function registerPurchaseRoutes(context) {
   app.post('/api/purchases', requireAuth, requireInquiry, async (request, response, next) => {
     try {
       if (!scopeFor(request, response)) return;
-      const input = purchaseOnlyInput(request.body, request.user);
+      const supplier = await (context.resolvePartyAccount || resolvePartyAccount)(request.body?.supplierAccountId, 'supplier');
+      if (!supplier) return response.status(400).json({ error: 'Choose an active supplier from Accounts.' });
+      const input = purchaseOnlyInput({ ...request.body, supplier: supplier.name }, request.user);
       if (input.error) return response.status(400).json({ error: input.error });
       const lines = input.value.items || [input.value];
       for (const line of lines) {
@@ -52,7 +55,7 @@ export function registerPurchaseRoutes(context) {
         if (product && !sameBrand(product.brand, line.brand)) return response.status(409).json({ error: `${line.sku} belongs to a different brand.` });
         if (product) Object.assign(line, { name: product.name, category: product.category, unit: product.unit });
       }
-      const entry = { ...input.value,
+      const entry = { ...input.value, supplierAccountId: String(supplier._id),
         number: 'PUR-' + randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase(), status: 'pending',
         createdById: request.user.id, createdByName: request.user.name };
       const saved = context.dataSource === 'mongodb' ? await PurchaseEntry.create(entry)
@@ -86,6 +89,13 @@ export function registerPurchaseRoutes(context) {
       const review = async session => {
         const entry = await findEntry(request.params.id, scope, session);
         if (!entry || entry.status !== 'pending') throw failure('This purchase has already been reviewed.');
+        let supplierPayment;
+        if (action === 'confirm' && request.body?.supplierPayment != null) {
+          const input = purchasePaymentInput(request.body.supplierPayment, purchaseSettlement(entry).supplier.duePaise);
+          if (input.error) throw failure(input.error, 400);
+          supplierPayment = { ...input.value, requestId: randomUUID(), recordedById: request.user.id,
+            recordedByName: request.user.name, recordedAt: new Date() };
+        }
         if (action === 'confirm') {
           if (session) await ProductCounter.updateOne({ _id: 'purchase-approvals' }, { $inc: { value: 1 } }, { upsert: true, session });
           const lines = entry.items?.length ? entry.items : [entry];
@@ -120,6 +130,10 @@ export function registerPurchaseRoutes(context) {
           entry.productId = lines[0].productId;
           entry.rack = rack;
           entry.status = entry.delivery === 'store' ? 'received' : 'direct_sent';
+          if (supplierPayment) {
+            (entry.supplierPayments ||= []).push(supplierPayment);
+            entry.settlementVersion = Number(entry.settlementVersion || 0) + 1;
+          }
         } else entry.status = 'rejected';
         Object.assign(entry, { reviewedById: request.user.id, reviewedByName: request.user.name, reviewedAt: new Date(), reviewNote: note });
         if (session) await entry.save({ session });
@@ -146,6 +160,8 @@ export function registerPurchaseRoutes(context) {
       if (!input.value.supplier) return response.status(400).json({ error: 'Enter the supplier name.' });
       const entry = await findEntry(request.params.id, scope);
       if (!entry) return response.status(404).json({ error: 'Purchase not found.' });
+      if (entry.supplierAccountId && input.value.supplier !== entry.supplier)
+        return response.status(409).json({ error: 'The supplier is linked to an account and cannot be changed.' });
       if (entry.status === 'rejected') return response.status(409).json({ error: 'Rejected purchases cannot be changed.' });
       if (!entry.customer && entry.customerSaleTotal == null && (input.value.customer || input.value.customerSaleTotal != null
         || input.value.customerAddress || input.value.customerDueDate))

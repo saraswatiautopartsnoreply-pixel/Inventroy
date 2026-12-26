@@ -1,5 +1,6 @@
 import { assistantWindow } from './inventory-assistant.js';
 import { creditScope } from './credit-buyers.js';
+import { explicitPartyQuery } from './assistant-party-query.js';
 
 const periods = ['all', 'today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d'];
 const warehouses = ['ALL', 'KG', 'SPB', 'BG', 'PB'];
@@ -33,7 +34,7 @@ export function localPaymentPlan(question, previous = null) {
   const period = /yesterday|\bkal\b|कल/.test(q) ? 'yesterday' : /today|\baaj\b|आज/.test(q) ? 'today'
     : periods.includes(duration + 'd') ? duration + 'd' : /week|hafte/.test(q) ? '7d' : /month|mahine/.test(q) ? '30d' : (followup ? previous?.period : null) || 'all';
   const warehouse = String(question).toUpperCase().match(/\b(KG|SPB|BG|PB)\b/)?.[1] || (followup ? previous?.warehouse : null) || 'ALL';
-  const named = String(question).match(/\b(?:for|from|by|of)\s+(?:order\s+)?([a-z][a-z0-9 .'-]{1,55}?)(?=\s+(?:today|yesterday|last|in|pending|received)\b|[?,]|$)/i)?.[1]
+  const named = explicitPartyQuery(question) || String(question).match(/\b(?:for|from|by|of)\s+(?:order\s+)?([a-z][a-z0-9 .'-]{1,55}?)(?=\s+(?:today|yesterday|last|in|pending|received)\b|[?,]|$)/i)?.[1]
     || String(question).match(/^([a-z][a-z .'-]{1,55}?)\s+(?:ne|ki|ka)\s+(?:kitni|kitna|payment|paise)/i)?.[1]
     || String(question).match(/\b(?:did|has)\s+([a-z][a-z .'-]{1,55}?)\s+(?:pay|paid|make|made)\b/i)?.[1]
     || String(question).match(/^([\p{L}\p{M} ]{2,55}?)\s+(?:ने|की|का)\s+(?:कितनी|कितने|कितना|पेमेंट|भुगतान|पैसे)/u)?.[1];

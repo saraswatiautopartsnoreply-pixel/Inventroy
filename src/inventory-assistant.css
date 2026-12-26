@@ -139,6 +139,9 @@ html[data-theme="dark"] .inventory-assistant-page { --assistant-accent: #8cbaff;
 .assistant-compose-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .assistant-voice-options, .assistant-voice-options label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .assistant-voice-options select { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px; font: inherit; }
+.assistant-speak { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 4px 6px; border: 0; background: transparent; color: var(--assistant-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.assistant-auto-speech { cursor: pointer; }
+.assistant-auto-speech input { margin: 0; }
 .assistant-privacy { margin-left: auto; }
 .assistant-privacy summary { cursor: pointer; }
 .assistant-privacy p { max-width: 480px; max-height: 90px; overflow: auto; margin: 4px 0 0; line-height: 1.4; }

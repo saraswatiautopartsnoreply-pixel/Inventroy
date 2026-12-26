@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport } from './inventory-gemini-agent.js';
+import { classifyFinanceQuestion, cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport } from './inventory-gemini-agent.js';
 import { registerInventoryAssistantRoutes } from '../routes/inventory-assistant.js';
+
+test('finance interpretation uses the question only and rejects invented names', async () => {
+  const classify = query => classifyFinanceQuestion({ question: 'Hame RK ko kitni payment deni hai', apiKey: 'test',
+    fetcher: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.generationConfig.responseMimeType, 'application/json');
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ kind: 'balance', side: 'payable', query }) }] } }] });
+    } });
+  assert.deepEqual(await classify('RK'), { kind: 'balance', side: 'payable', query: 'RK' });
+  assert.equal(await classify('Invented party'), null);
+});
 
 test('Gemini calls a read-only tool and receives its result before answering', async () => {
   let requests = 0;

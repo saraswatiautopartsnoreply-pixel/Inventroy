@@ -2,6 +2,7 @@ import { Component, useEffect, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText, Link2, Plus, RefreshCw, Search, Warehouse } from 'lucide-react';
 import { api } from '../services/api.js';
 import { Modal } from '../components/Modal.jsx';
+import { PartyPicker } from '../components/accounts/PartyPicker.jsx';
 import { fmt, todayInIndia } from '../utils/app-constants.js';
 import { transactionRequestKey, transactionResultFor, validateTransactionResult } from '../utils/transaction-view.js';
 import '../styles/pages/transactions.css';
@@ -45,6 +46,8 @@ function TransactionsContent({ user }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState({});
+  const [noteParty, setNoteParty] = useState(null);
+  const [useNoteAccount, setUseNoteAccount] = useState(false);
   const change = (key, value) => setForm(old => ({ ...old, [key]: value }));
   const resetPage = (setter, value) => { setter(value); setPage(1); };
   const reload = () => setRevision(n => n + 1);
@@ -68,12 +71,14 @@ function TransactionsContent({ user }) {
   }, [view, warehouse, start, end, side, search, page, requestKey]);
 
   const openNote = () => {
+    setNoteParty(null); setUseNoteAccount(false);
     setForm({ type: 'credit', account: 'sales', warehouse: warehouse === 'ALL' || warehouse === 'UNASSIGNED' ? (user.warehouse || 'SPB') : warehouse,
       amount: '', reference: '', party: '', reason: '' });
     setFormError(''); setDialog({ type: 'new' });
   };
   const openReverse = row => { setForm({ reason: '' }); setFormError(''); setDialog({ type: 'reverse', row }); };
   const save = async event => {
+    if (dialog.type === 'new' && useNoteAccount && !noteParty) { event.preventDefault(); setFormError('Choose a party account.'); return; }
     event.preventDefault(); setSaving(true); setFormError('');
     try {
       await api(dialog.type === 'new' ? '/transactions/notes' : dialog.type === 'assign' ? '/transactions/links/' + dialog.row.id + '/warehouse' : '/transactions/notes/' + dialog.row.noteId + '/reverse',
@@ -171,11 +176,14 @@ function TransactionsContent({ user }) {
         {dialog.type !== 'assign' && <p className="transaction-explainer">Notes are reporting adjustments. They do not change stock, invoices, buyer balances or tax records.</p>}
         {dialog.type === 'new' && <div className="transaction-note-fields">
           <label>Note type<select value={form.type} onChange={e => change('type', e.target.value)}><option value="credit">Credit note</option><option value="debit">Debit note</option></select></label>
-          <label>Account<select value={form.account} onChange={e => change('account', e.target.value)}><option value="sales">Sales</option><option value="purchases">Purchases</option></select></label>
+          <label>Account<select value={form.account} onChange={e => { setNoteParty(null); setForm(old => ({ ...old, account: e.target.value, partyAccountId: '', party: '' })); }}><option value="sales">Sales</option><option value="purchases">Purchases</option></select></label>
           <label>Warehouse<select value={form.warehouse} disabled={manager} onChange={e => change('warehouse', e.target.value)}>{(manager ? [user.warehouse] : warehouses).map(w => <option key={w}>{w}</option>)}</select></label>
           <label>Amount (₹)<input required type="number" min="0.01" max="1000000000" step="0.01" value={form.amount} onChange={e => change('amount', e.target.value)} /></label>
           <label>Reference<input required maxLength={100} value={form.reference} onChange={e => change('reference', e.target.value)} placeholder="Invoice or purchase reference" /></label>
-          <label>Party<input maxLength={160} value={form.party} onChange={e => change('party', e.target.value)} /></label>
+          <label className="inline-check"><input type="checkbox" checked={useNoteAccount} onChange={e => { setUseNoteAccount(e.target.checked); setNoteParty(null); setForm(old => ({ ...old, partyAccountId: '', party: '' })); }} /> Use saved party</label>
+          {useNoteAccount ? <PartyPicker type={form.account === 'sales' ? 'customer' : 'supplier'} value={noteParty} onChange={party => {
+            setNoteParty(party); setForm(old => ({ ...old, party: party?.name || '', partyAccountId: party?.id || '' }));
+          }} /> : <label>Party<input maxLength={160} value={form.party} onChange={e => change('party', e.target.value)} /></label>}
         </div>}
         {dialog.type === 'assign' && <label>Warehouse<select value={form.warehouse} onChange={e => change('warehouse', e.target.value)}>{warehouses.map(w => <option key={w}>{w}</option>)}</select></label>}
         {dialog.type === 'reverse' && <p>Reverse {dialog.row.reference} for {money(dialog.row.amountPaise)} with an offsetting note.</p>}

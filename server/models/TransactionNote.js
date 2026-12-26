@@ -9,6 +9,7 @@ const schema = new mongoose.Schema({
   reference: { type: String, required: true, maxlength: 100 },
   reason: { type: String, required: true, maxlength: 500 },
   party: { type: String, maxlength: 160, default: '' },
+  partyAccountId: { type: String, default: '', index: true },
   recordedById: { type: String, required: true },
   recordedByName: { type: String, required: true },
   reversesId: { type: String, default: undefined },

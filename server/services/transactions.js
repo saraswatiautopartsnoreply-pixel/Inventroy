@@ -44,7 +44,7 @@ export function noteSide(type, account) {
   return (type === 'credit') === (account === 'sales') ? 'debit' : 'credit';
 }
 
-export function transactionRows({ orders = [], purchases = [], notes = [], links = [] }, range, view = 'documents') {
+export function transactionRows({ orders = [], purchases = [], notes = [], links = [], partyPayments = [] }, range, view = 'documents') {
   const rows = [];
   const within = value => value && +new Date(value) >= +range.from && +new Date(value) < +range.until;
   const add = (id, date, warehouse, side, amountPaise, kind, reference, party, detail) => {
@@ -102,11 +102,17 @@ export function transactionRows({ orders = [], purchases = [], notes = [], links
       'credit', Number(link.amountPaidPaise), 'Standalone link receipt', link.referenceId, link.customer?.name,
       'Razorpay status last updated');
   }
+  if (view === 'cash') for (const p of partyPayments) add('party-' + String(p._id), p.date, p.warehouse,
+    p.side === 'credit' ? 'credit' : 'debit', p.amountPaise, p.kind === 'reversal' ? 'Party payment reversal'
+      : p.kind === 'receipt' ? 'Party receipt' : 'Party payment', p.reference, p.partyName, p.method || p.reason);
+  if (view === 'documents') for (const p of partyPayments) add('party-' + String(p._id), p.date, p.warehouse,
+    p.kind === 'sales_return' ? 'debit' : 'credit', p.amountPaise, p.kind === 'sales_return' ? 'Sales return' : 'Purchase return',
+    p.reference, p.partyName, p.returnItem?.sku || p.reason);
   return rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
 export async function loadTransactions(context, scope, range, view, filter = {}) {
-  const { Order, PurchaseEntry, TransactionNote, PaymentLink } = context;
+  const { Order, PurchaseEntry, TransactionNote, PaymentLink, PartyAccount, PartyPosting } = context;
   const date = { $gte: range.from, $lt: range.until };
   const warehouse = filter.warehouse && filter.warehouse !== 'ALL' ? { warehouse: filter.warehouse === 'UNASSIGNED' ? { $in: ['', null] } : filter.warehouse } : scope;
   const orderStatus = { $in: ['ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed'] };
@@ -116,13 +122,20 @@ export async function loadTransactions(context, scope, range, view, filter = {})
   const purchaseDates = view === 'cash' ? [{ 'supplierPayments.recordedAt': date }, { 'customerPayments.recordedAt': date }]
     : [{ createdAt: date }, { reviewedAt: date }];
   const limited = query => query.sort({ createdAt: -1, _id: -1 }).limit(CAP + 1).maxTimeMS(8000).lean();
-  const [orders, purchases, notes, links] = await Promise.all([
+  const [orders, purchases, notes, links, partyPayments] = await Promise.all([
     limited(Order.find({ ...warehouse, status: orderStatus, $or: orderDates })),
     limited(PurchaseEntry.find({ ...warehouse, status: purchaseStatus, $or: purchaseDates })),
     view === 'documents' ? limited(TransactionNote.find({ ...warehouse, createdAt: date })) : [],
     view === 'cash' ? limited(PaymentLink.find({ ...warehouse, amountPaidPaise: { $gt: 0 }, updatedAt: date })) : [],
+    PartyPosting ? limited(PartyPosting.find({ ...warehouse, date, ...(view === 'cash' ? { $or: [{ kind: { $in: ['receipt', 'payment'] } },
+      { kind: 'reversal', reversedKind: { $in: ['receipt', 'payment'] } }] } : { kind: { $in: ['sales_return', 'purchase_return'] } }) })) : [],
   ]);
-  const truncated = [orders, purchases, notes, links].some(list => list.length > CAP);
+  const truncated = [orders, purchases, notes, links, partyPayments].some(list => list.length > CAP);
+  if (partyPayments.length) {
+    const accounts = await PartyAccount.find({ _id: { $in: partyPayments.map(p => p.accountId) } }).select('name').lean();
+    const names = new Map(accounts.map(a => [String(a._id), a.name]));
+    for (const p of partyPayments) p.partyName = names.get(p.accountId) || '';
+  }
   if (notes.length) {
     const ids = notes.slice(0, CAP).filter(note => !note.reversesId).map(note => String(note._id));
     const reversals = await TransactionNote.find({ reversesId: { $in: ids } }).select('reversesId').lean();
@@ -130,7 +143,7 @@ export async function loadTransactions(context, scope, range, view, filter = {})
     for (const note of notes) note.reversed = reversed.has(String(note._id));
   }
   let rows = transactionRows({ orders: orders.slice(0, CAP), purchases: purchases.slice(0, CAP),
-    notes: notes.slice(0, CAP), links: links.slice(0, CAP) }, range, view);
+    notes: notes.slice(0, CAP), links: links.slice(0, CAP), partyPayments: partyPayments.slice(0, CAP) }, range, view);
   if (filter.side && filter.side !== 'all') rows = rows.filter(row => row.side === filter.side);
   if (filter.noteType && filter.noteType !== 'all') rows = rows.filter(row => row.noteType === filter.noteType);
   if (filter.search) {

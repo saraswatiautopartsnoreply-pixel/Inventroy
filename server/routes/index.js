@@ -1,4 +1,6 @@
 import { registerSystemRoutes } from './system.js';
+import { registerPartyAccountRoutes } from './party-accounts.js';
+import { registerPartyReturnRoutes } from './party-returns.js';
 import { registerTransactionRoutes } from './transactions.js';
 import { registerInvoiceRoutes } from './invoices.js';
 import { registerAuthRoutes } from './auth.js';
@@ -15,6 +17,8 @@ import { registerPackingRoutes } from './packing.js';
 import { registerIntegrationRoutes } from './integrations.js';
 
 export function registerApplicationRoutes(routeContext) {
+  registerPartyAccountRoutes(routeContext);
+  registerPartyReturnRoutes(routeContext);
   registerSystemRoutes(routeContext);
   registerTransactionRoutes(routeContext);
   registerInvoiceRoutes(routeContext);

@@ -1,3 +1,5 @@
+import { resolvePartyAccount } from '../services/party-account-store.js';
+import { accountCustomer } from '../services/party-accounts.js';
 import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '../../shared/gst.js';
 import { salesWindow } from '../services/sales-window.js';
 import { creditScope, validCreditDate } from '../services/credit-buyers.js';
@@ -221,6 +223,13 @@ export function registerSalesRoutes(context) {
       const warehouse = String(request.body.warehouse || '').toUpperCase();
       if (!salesRequest && !canManageWarehouse(request.user, warehouse)) return response.status(403).json({ error: 'Store managers can sell only from their assigned warehouse.' });
       const customer = { name: String(request.body.customer?.name || '').trim(), email: String(request.body.customer?.email || '').trim(), phone: String(request.body.customer?.phone || '').trim(), address: String(request.body.customer?.address || '').trim(), gstin: String(request.body.customer?.gstin || '').trim() };
+      let customerAccountId = '';
+      if (request.body.customerAccountId) {
+        const account = await resolvePartyAccount(request.body.customerAccountId, 'customer');
+        if (!account) return response.status(400).json({ error: 'Choose an active customer account.' });
+        customerAccountId = String(account._id);
+        Object.assign(customer, accountCustomer(account));
+      }
       const lines = Array.isArray(request.body.items) ? request.body.items : [];
 
       const shippingAmount = Math.max(0, Number(request.body.shippingAmount || 0));
@@ -230,7 +239,7 @@ export function registerSalesRoutes(context) {
         return response.status(400).json({ error: 'Enter the credit buyer’s name and a valid due date if provided.' });
       }
       let creditBuyerId = '';
-      if (paymentMethod === 'credit' && request.body.creditBuyerOrderId) {
+      if (paymentMethod === 'credit' && request.body.creditBuyerOrderId && !customerAccountId) {
         const scope = creditScope(request.user);
         if (!scope) return response.status(403).json({ error: 'Credit buyer access is required.' });
         const previous = await loadCreditOrderMetadata(context, scope);
@@ -292,6 +301,7 @@ export function registerSalesRoutes(context) {
       const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
+      if (customerAccountId) order.customerAccountId = customerAccountId;
       if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {

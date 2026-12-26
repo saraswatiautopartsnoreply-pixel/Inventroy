@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Package, PackagePlus, Truck, Wallet, X } from 'lucide-react';
+import { PartyPicker } from '../accounts/PartyPicker.jsx';
 import { PurchaseProductSearch } from './PurchaseProductSearch.jsx';
 
 const warehouses = ['KG', 'SPB', 'BG', 'PB'];
@@ -19,6 +20,7 @@ function Section({ icon: Icon, title, description, children }) {
 export function PurchaseForm({ user, api, onSaved, onCancel }) {
   const [form, setForm] = useState(() => ({ supplier: '', supplierMethod: 'credit', supplierDueDate: '',
     supplierReference: '', notes: '', warehouse: user?.warehouse || 'KG', items: [newLine()] }));
+  const [supplier, setSupplier] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const change = (key, value) => setForm(old => ({ ...old, [key]: value }));
@@ -37,10 +39,11 @@ export function PurchaseForm({ user, api, onSaved, onCancel }) {
   const submit = async event => {
     event.preventDefault();
     if (busy) return;
+    if (!supplier) { setError('Choose a saved supplier account.'); return; }
     setBusy(true); setError('');
     try {
       const items = form.items.map(({ key: _key, selectedSku: _sku, ...line }) => line);
-      await api('/purchases', { method: 'POST', body: JSON.stringify({ ...form, items, delivery: 'store' }) });
+      await api('/purchases', { method: 'POST', body: JSON.stringify({ ...form, supplier: supplier.name, supplierAccountId: supplier.id, items, delivery: 'store' }) });
       onSaved();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
@@ -50,7 +53,7 @@ export function PurchaseForm({ user, api, onSaved, onCancel }) {
       <button className="button button-quiet button-small" type="button" disabled={busy} onClick={onCancel}><X size={15} /> Close</button></header>
     <Section icon={Truck} title="Purchase details" description="Supplier and receiving warehouse.">
       <div className="purchase-form-grid">
-        {field('supplier', 'Supplier', { required: true, maxLength: 160, placeholder: 'Supplier / party name' })}
+        <PartyPicker type="supplier" value={supplier} onChange={setSupplier} label="Supplier account" />
         <label className="field"><span>Warehouse</span><select value={form.warehouse} disabled={user.role !== 'Admin'} onChange={e => change('warehouse', e.target.value)}>
           {warehouses.map(code => <option key={code}>{code}</option>)}</select></label>
         {field('supplierReference', 'Supplier invoice / reference · optional', { maxLength: 100 })}
@@ -83,7 +86,7 @@ export function PurchaseForm({ user, api, onSaved, onCancel }) {
       <button className="button button-quiet" type="button" disabled={form.items.length >= 50}
         onClick={() => setForm(old => ({ ...old, items: [...old.items, newLine()] }))}><PackagePlus size={16} /> Add product</button>
     </Section>
-    <Section icon={Wallet} title="Supplier payment" description="Set the supplier payment terms. Record payments after confirmation.">
+    <Section icon={Wallet} title="Supplier payment" description="Choose the payment method. Confirm any money already paid when receiving the purchase.">
       <div className="purchase-form-grid">
         <label className="field"><span>Payment method</span><select value={form.supplierMethod} onChange={e => change('supplierMethod', e.target.value)}>
           {Object.entries(methods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

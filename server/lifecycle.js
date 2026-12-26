@@ -1,3 +1,6 @@
+import { PartyAccount, PartyPosting } from './models/PartyAccount.js';
+import { backfillPartyAccountIdentity } from './services/party-account-indexes.js';
+
 export function createServerLifecycle(dependencies, state, services) {
   const { app, mongoose, PackingPhoto, Product, ProductCounter, PurchaseEntry, User, Order, PaymentLink, TransactionNote, Rack, SystemSetting, PushSubscription, ActivityEvent, UserSession, PasskeyCredential, PasskeyChallenge, bcrypt, createClient, production, port, host } = dependencies;
   const { sweepExpiredPackingMedia, sweepLostSessions } = services;
@@ -13,7 +16,8 @@ export function createServerLifecycle(dependencies, state, services) {
       const mediaIndexes = await mediaCollection.indexes().catch((error) => error.codeName === 'NamespaceNotFound' ? [] : Promise.reject(error));
       const oldTtlIndex = mediaIndexes.find((index) => index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined);
       if (oldTtlIndex) await mediaCollection.dropIndex(oldTtlIndex.name);
-      await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), TransactionNote.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
+      await backfillPartyAccountIdentity(PartyAccount);
+      await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), TransactionNote.createIndexes(), PartyAccount.createIndexes(), PartyPosting.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
       if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
         const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
         if (!(await User.exists({ email }))) {

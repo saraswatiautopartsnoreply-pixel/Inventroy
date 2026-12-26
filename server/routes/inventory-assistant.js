@@ -1,8 +1,10 @@
 import { assistantScope, assistantTextRegex, assistantWindow, isLanguageFollowup, localAssistantPlan, normalizeHindiQuestion, validateAssistantPlan } from '../services/inventory-assistant.js';
-import { answerLanguage, cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport, wantsHindi } from '../services/inventory-gemini-agent.js';
+import { answerLanguage, classifyFinanceQuestion, cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport, wantsHindi } from '../services/inventory-gemini-agent.js';
 import { businessReport, fitmentReport, guideReport, localBusinessPlan, localStockPlan, localizeBusinessReport, stockReport, validateBusinessArgs } from '../services/assistant-business.js';
 import { localPaymentPlan, localizePaymentReport, paymentReport, validatePaymentPlan } from '../services/assistant-payments.js';
 import { assistantTransactionReport, localTransactionPlan, localizeTransactionReport, validateTransactionPlan } from '../services/assistant-transactions.js';
+import { localPartyBalancePlan, partyBalanceReport, partyRecordedPayments, validatePartyBalancePlan } from '../services/assistant-party-balances.js';
+import { explicitPartyQuery, isOutgoingPaymentHistory, verifiedFinanceNarration } from '../services/assistant-party-query.js';
 import { isMultiReportQuestion, localGuideTopic, localStockLookup } from '../services/assistant-knowledge.js';
 import { productSearchQueryTerms, productSearchTerms } from '../utils/productSearch.js';
 import { formatTeamActivity, summarizeDemoTeam, teamActivityWindow, teamEventPipeline, teamSessionPipeline } from '../services/team-activity.js';
@@ -459,6 +461,13 @@ export function registerInventoryAssistantRoutes(context) {
         if (plan.query && !source.includes(plan.query.toLowerCase())) return { error: 'Please provide the exact reference or party.' };
         return { ...await assistantTransactionReport(context, request.user, plan), transactionPlan: plan };
       }
+      if (name === 'party_balance_report') {
+        const plan = validatePartyBalancePlan(args);
+        if (!plan) return { error: 'Invalid party balance request.' };
+        const source = [request.body?.question, ...(Array.isArray(request.body?.history) ? request.body.history.slice(-6).map(t => t?.text) : [])].join(' ').toLowerCase();
+        if (plan.query && !source.includes(plan.query.toLowerCase())) return { error: 'Please provide the exact party name.' };
+        return { ...await partyBalanceReport(context, request.user, plan, answerLanguage(request.body?.question || '')), partyBalancePlan: plan };
+      }
       if (name === 'payment_report') {
         const plan = validatePaymentPlan(args);
         if (!plan) return { error: 'Invalid payment report parameters.' };
@@ -495,14 +504,73 @@ export function registerInventoryAssistantRoutes(context) {
       const business = localBusinessPlan(question, previousBusiness);
       const localQuestion = normalizeHindiQuestion(question);
       const direct = validateAssistantPlan(localAssistantPlan(localQuestion, previous), localQuestion, previous);
+      const history = Array.isArray(request.body?.history) ? request.body.history : [];
+      const partyCorrection = /\b(?:nahi|nahin|no|actually)\b.*party|नहीं.*पार्टी|^(?:party ki baat|पार्टी की बात)/i.test(question);
+      const lastUserQuestion = history.findLast(turn => turn?.role === 'user' && typeof turn.text === 'string')?.text || '';
+      const previousParty = validatePartyBalancePlan(request.body?.previousPartyBalance);
+      const correctionQuery = partyCorrection ? previousParty?.query || previousPayment?.query || explicitPartyQuery(lastUserQuestion) : '';
+      if (partyCorrection && !correctionQuery) return response.json({ answer: answerLanguage(question) === 'en'
+        ? 'Which party should I check, and do you want the amount owed or a payment history?'
+        : 'Kaunsi party ka balance dekhna hai? Party ka naam bataiye.', rows: [], source: 'records' });
+      if (/\bparty\b.*\bpayment\b|\bpayment\b.*\bparty\b|पार्टी.*(?:पेमेंट|भुगतान)/i.test(question)
+        && !explicitPartyQuery(question) && !/\b(?:all|each|who|which|kis|kaun|sab|sabhi|pending|received|paid|due|owe|deni|dena|leni|lena)\b|किस|कौन|सभी|बकाया|देनी|लेनी/i.test(question))
+        return response.json({ answer: 'Which party and which details do you need? Please specify the name and whether you mean the balance or recorded payments.', rows: [], source: 'records' });
+      if (/^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,60}\s+(?:(?:ka|ki)\s+)?(?:payment|पेमेंट|भुगतान)[?\s]*$/iu.test(question))
+        return response.json({ answer: 'Do you mean the amount due, or payments already recorded? Please specify the party and direction.', rows: [], source: 'records' });
+      const correctedPlan = correctionQuery ? { side: 'all', warehouse: previousParty?.warehouse || 'ALL', query: correctionQuery } : null;
+      const sendFocusedReport = async (report, extra) => {
+        // Gemini receives only the authorized, already filtered report.
+        const narrated = await summarizeInventoryReport({ question, report, history });
+        return response.json({ ...report, ...extra, ...(verifiedFinanceNarration(report, narrated, extra.partyBalancePlan || extra.partyPaymentPlan) || { source: 'records' }) });
+      };
+      const previousPartyPayment = request.body?.previousPartyPayment;
+      const paymentFollowup = isLanguageFollowup(question) && previousPartyPayment
+        && typeof previousPartyPayment.query === 'string' && previousPartyPayment.query.length > 0 && previousPartyPayment.query.length <= 80
+        && ['in', 'out'].includes(previousPartyPayment.direction)
+        && validatePaymentPlan({ mode: 'received', ...previousPartyPayment });
+      if (isOutgoingPaymentHistory(question) || paymentFollowup) {
+        const query = paymentFollowup ? previousPartyPayment.query : explicitPartyQuery(question);
+        if (!query) return response.json({ answer: 'Which party’s outgoing payments should I check? Please provide the party name.', rows: [], source: 'records' });
+        const paymentPlan = localPaymentPlan(question);
+        const period = paymentFollowup ? previousPartyPayment.period : paymentPlan?.period || 'all';
+        const warehouse = paymentFollowup ? previousPartyPayment.warehouse : paymentPlan?.warehouse || 'ALL';
+        const direction = paymentFollowup ? previousPartyPayment.direction : 'out';
+        const report = await partyRecordedPayments(context, request.user, query, period, answerLanguage(question), warehouse, direction);
+        if (report.error) return response.status(403).json({ error: report.error });
+        return sendFocusedReport(report, { partyPaymentPlan: { query, period, warehouse, direction } });
+      }
+      const localParty = correctedPlan || localPartyBalancePlan(question, previousParty);
+      const localPayment = localPaymentPlan(question, previousPayment);
+      // Ask Gemini to interpret unfamiliar financial phrasing before any broad report runs.
+      const interpretation = !localParty && !localPayment && !isMultiReportQuestion(question)
+        ? await classifyFinanceQuestion({ question }) : null;
+      const namedInterpretation = interpretation?.query && !/^(?:all|any|who|which|party|parties|payment|we|us)$/i.test(interpretation.query);
+      const explicitlyAll = /\b(?:all parties|which parties|who owes|whom do we owe|sabhi parties|sab parties)\b|सभी पार्ट|किस पार्टी/.test(question.toLowerCase());
+      const interpretedParty = interpretation?.kind === 'balance' && !/how (?:do|to|can)|kaise|कैसे|link|razorpay/i.test(question)
+        && (namedInterpretation || (!interpretation.query && explicitlyAll))
+        ? validatePartyBalancePlan({ side: interpretation.side, query: explicitPartyQuery(question) || interpretation.query,
+          warehouse: question.toUpperCase().match(/\b(KG|SPB|BG|PB)\b/)?.[1] || 'ALL' }) : null;
       let agent;
       if (isMultiReportQuestion(question)) {
         agent = await runInventoryAgent({ question, history: request.body?.history, executeTool: (name, args) => executeTool(name, args, request) });
       }
       const combined = agent && !agent.unavailable && agent.reports.filter(report => !report.error).length >= 2;
       if (!combined) {
+        const partyBalance = localParty || interpretedParty;
+        if (partyBalance && context.dataSource !== 'demo') {
+          if (!partyBalance.query && /\b(?:deni|dena|chukani)\b|देनी|देना/.test(question.toLowerCase())
+            && !/\b(?:all|each|which|who|whom|kis|kaun|sab|sabhi)\b|किस|कौन|सभी/.test(question.toLowerCase()))
+            return response.json({ answer: 'Which party should I check? Please share the party name.', rows: [], source: 'records' });
+          const report = await partyBalanceReport(context, request.user, partyBalance, answerLanguage(question));
+          if (report.error) return response.status(403).json({ error: report.error });
+          return sendFocusedReport(report, { partyBalancePlan: partyBalance });
+        }
         const guide = localGuideTopic(question);
-        if (guide) return response.json({ ...localizeBusinessReport(guideReport(guide), answerLanguage(question), guide), source: 'records' });
+        if (guide) {
+          const report = localizeBusinessReport(guideReport(guide), answerLanguage(question), guide);
+          const narrated = await summarizeInventoryReport({ question, report, history });
+          return response.json({ ...report, ...(narrated.unavailable ? { source: 'records' } : narrated) });
+        }
         const previousTransactions = validateTransactionPlan(request.body?.previousTransactions);
         const transaction = localTransactionPlan(question, previousTransactions);
         if (transaction) {
@@ -512,11 +580,17 @@ export function registerInventoryAssistantRoutes(context) {
           return response.json({ ...localizeTransactionReport(report, answerLanguage(question)), transactionPlan: transaction,
             ...(narrated.unavailable ? { source: 'records' } : narrated) });
         }
-        const payment = localPaymentPlan(question, previousPayment);
+        const payment = localPayment;
         if (payment) {
+          if (payment.mode === 'received' && payment.query && explicitPartyQuery(question)
+            && context.dataSource === 'mongodb' && ['Admin', 'Store Manager'].includes(request.user?.role)) {
+            const partyReport = await partyRecordedPayments(context, request.user, payment.query, payment.period, answerLanguage(question), payment.warehouse, 'in');
+            if (partyReport.error) return response.status(403).json({ error: partyReport.error });
+            if (!partyReport.unmatched) return sendFocusedReport(partyReport, { partyPaymentPlan: { query: payment.query, period: payment.period, warehouse: payment.warehouse, direction: 'in' }, paymentPlan: payment });
+          }
           const report = await paymentReport(context, request.user, payment);
           if (report.error) return response.status(403).json({ error: report.error });
-          return response.json({ ...localizePaymentReport(report, payment, answerLanguage(question)), paymentPlan: payment, source: 'records' });
+          return sendFocusedReport(localizePaymentReport(report, payment, answerLanguage(question)), { paymentPlan: payment });
         }
         const stockLookup = localStockLookup(question, request.body?.previousStock);
         if (stockLookup) {
@@ -564,11 +638,12 @@ export function registerInventoryAssistantRoutes(context) {
           ...(displayReports.length === 1 ? { note: displayReports[0].note } : {}), plan: reports.findLast(report => report.plan)?.plan,
           businessPlan: reports.findLast(report => report.businessPlan)?.businessPlan,
           transactionPlan: reports.findLast(report => report.transactionPlan)?.transactionPlan,
-          paymentPlan: reports.findLast(report => report.paymentPlan)?.paymentPlan, source: agent.source || 'gemini' });
+          paymentPlan: reports.findLast(report => report.paymentPlan)?.paymentPlan,
+          partyBalancePlan: reports.findLast(report => report.partyBalancePlan)?.partyBalancePlan, source: agent.source || 'gemini' });
       }
       if (agent.reports?.length) {
         const report = agent.reports.find(item => !item.error);
-        if (report) return response.json({ ...(report.transactionPlan ? localizeTransactionReport(report, answerLanguage(question))
+        if (report) return response.json({ ...(report.partyBalancePlan ? report : report.transactionPlan ? localizeTransactionReport(report, answerLanguage(question))
           : report.paymentPlan ? localizePaymentReport(report, report.paymentPlan, answerLanguage(question))
           : report.plan ? localizedReport(report, report.plan, question)
           : localizeBusinessReport(report, answerLanguage(question), report.guide)), source: 'local' });

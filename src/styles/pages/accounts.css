@@ -1,0 +1,78 @@
+.accounts-page { display: grid; gap: 12px; min-width: 0; color: var(--ink); }
+.account-heading, .account-actions, .account-pager, .account-filters, .account-toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.account-heading { justify-content: space-between; }
+.account-heading h1 { margin: 2px 0 0; font-size: clamp(26px, 3vw, 36px); }
+.account-eyebrow { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.account-ledger { min-width: 0; display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.account-toolbar { align-items: end; }
+.account-chooser, .account-party-details { position: relative; }
+.account-chooser { flex: 1 1 240px; max-width: 390px; min-width: 0; }
+.account-chooser > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.account-chooser > summary::-webkit-details-marker { display: none; }
+.account-chooser > summary span, .account-party-details > div { display: grid; gap: 2px; min-width: 0; }
+.account-chooser summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-chooser summary svg { flex: none; color: var(--muted); }
+.account-chooser small, .account-party-details small, .account-list small, .party-picker small, .party-picker-selected small { color: var(--muted); font-size: 12px; }
+.account-chooser-panel, .account-party-details > div { position: absolute; z-index: 8; top: calc(100% + 5px); left: 0; width: min(340px, calc(100vw - 48px)); max-height: min(420px, 55dvh); overflow: auto; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px #0003; }
+.account-chooser-panel { display: grid; gap: 8px; }
+.account-chooser-panel select, .account-filters select, .account-filters input { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; min-width: 0; max-width: 100%; }
+.account-search { display: flex; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.account-search input { width: 100%; min-width: 0; padding: 9px 0; border: 0; color: var(--ink); background: transparent; font: inherit; }
+.account-list { display: grid; gap: 3px; }
+.account-list button, .party-picker-results button { display: grid; text-align: left; gap: 3px; padding: 8px; border: 1px solid transparent; border-radius: 7px; color: var(--ink); background: transparent; cursor: pointer; overflow-wrap: anywhere; }
+.account-list button:hover, .account-list button.selected, .party-picker-results button:hover { background: color-mix(in srgb, var(--surface), #3478dd 12%); border-color: var(--line); }
+.account-party-details > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 9px 3px; }
+.account-party-details > div { left: auto; right: 0; width: min(280px, calc(100vw - 48px)); overflow-wrap: anywhere; }
+.account-toolbar-actions { margin-left: auto; }
+.account-filters { align-items: end; padding: 9px 0; border-block: 1px solid var(--line); }
+.account-filters .field { gap: 4px; min-width: 0; }
+.account-filters .field > span { color: var(--muted); font-size: 12px; }
+.account-empty { display: grid; justify-items: center; align-content: center; text-align: center; min-height: 130px; color: var(--muted); }
+.account-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.account-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 13px; }
+.account-table th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: color-mix(in srgb, var(--surface), var(--line) 25%); }
+.account-table th, .account-table td { padding: 9px 10px; vertical-align: middle; }
+.account-table td, .account-table tfoot th { border-top: 1px solid var(--line); }
+.account-table tbody td:first-child, .account-table td:nth-child(n+4) { white-space: nowrap; }
+.account-table tbody td:nth-child(4), .account-table tbody td:nth-child(5), .account-table tbody td:nth-child(6),
+.account-table thead th:nth-child(4), .account-table thead th:nth-child(5), .account-table thead th:nth-child(6),
+.account-table tfoot td { text-align: right; font-variant-numeric: tabular-nums; }
+.account-table tbody td { font-variant-numeric: tabular-nums; }
+.account-table tfoot { background: color-mix(in srgb, var(--surface), var(--line) 20%); font-weight: 700; }
+.account-table tfoot td { white-space: nowrap; }
+.account-table .account-opening, .account-table .account-no-rows { color: var(--muted); }
+.account-document-link { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: transparent; color: var(--blue, #3478dd); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.account-document-link svg { flex: none; }
+.account-document-link:hover, .account-document-link:focus-visible { text-decoration: underline; }
+.account-payment-hint { display: block; color: var(--muted); font-size: 11px; text-transform: capitalize; }
+.account-ledger-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.account-ledger-bottom small { color: var(--muted); font-size: 11px; }
+.account-position { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
+.account-position strong { font-size: 19px; }
+.account-position small { color: var(--muted); margin-left: auto; }
+.account-pager { justify-content: end; color: var(--muted); font-size: 13px; }
+.account-pager button { background: transparent; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 4px; display: flex; cursor: pointer; }
+.account-notice { border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.account-form { padding: 16px 20px 20px; max-height: 75dvh; overflow: auto; }
+.account-form, .account-customer-choice, .party-picker { display: grid; gap: 10px; min-width: 0; }
+.account-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.account-actions { justify-content: flex-end; }
+.account-document-sheet { padding: 16px 20px; }
+.account-document-title, .ledger-payment-context { display: flex; align-items: center; gap: 9px; }
+.account-document-title > div, .ledger-payment-context { display: grid; gap: 3px; }
+.account-document-title small, .account-document-sheet dt { color: var(--muted); }
+.account-document-sheet dl { display: grid; grid-template-columns: minmax(85px, auto) minmax(0, 1fr); gap: 9px 15px; font-size: 13px; }
+.account-document-sheet dd { margin: 0; overflow-wrap: anywhere; }
+.party-picker-results { display: grid; max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px; }
+.party-picker-results > small { padding: 8px; }
+.party-picker-selected { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.party-picker-selected span { display: grid; gap: 3px; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .account-ledger { padding: 10px; }
+  .account-grid { grid-template-columns: minmax(0,1fr); }
+  .account-filters .field { flex: 1 1 120px; }
+  .account-toolbar-actions { margin-left: 0; justify-content: flex-start; }
+  .account-chooser { max-width: none; flex-basis: 100%; }
+  .account-party-details > div { left: 0; right: auto; }
+  .account-table th, .account-table td { padding: 8px; }
+}

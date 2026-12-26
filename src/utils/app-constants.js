@@ -1,4 +1,4 @@
-import { Box, Clock3, LayoutDashboard, Link2, Settings2, Users, Warehouse, ScanLine, ClipboardList, PackageCheck, PackagePlus, ShoppingCart, BarChart3, FileSpreadsheet, PlugZap, Printer, CarFront, MessageCircle, ArrowLeftRight, Files } from 'lucide-react';
+import { Box, Clock3, LayoutDashboard, Link2, Settings2, Users, Warehouse, ScanLine, ClipboardList, PackageCheck, PackagePlus, ShoppingCart, BarChart3, FileSpreadsheet, PlugZap, Printer, CarFront, MessageCircle, ArrowLeftRight, Files, BookOpen } from 'lucide-react';
 import { DEFAULT_GST_RATE } from '../../shared/gst.js';
 
 export const NAV = [
@@ -6,6 +6,7 @@ export const NAV = [
   { id: 'OE mapping', icon: Link2, section: 'Stock' }, { id: 'Local Fitment', icon: CarFront, section: 'Stock' }, { id: 'VIN Decoder', icon: ScanLine, section: 'Stock' }, { id: 'Locations', icon: Warehouse, section: 'Stock' },
   { id: 'Import / export', icon: FileSpreadsheet, section: 'Stock' }, { id: 'Sticker labels', icon: Printer, section: 'Stock' },
   { id: 'Purchase', icon: PackagePlus, section: 'Stock' },
+  { id: 'Accounts', icon: BookOpen, section: 'Finance' },
   { id: 'Invoices', icon: Files, section: 'Finance' },
   { id: 'Orders', icon: ClipboardList, section: 'Sales' }, { id: 'Packing', icon: PackageCheck, section: 'Sales' },
   { id: 'Sales history', icon: ShoppingCart, section: 'Sales' }, { id: 'Credit Buyer', icon: Users, section: 'Sales' }, { id: 'Payment Links', icon: Link2, section: 'Sales' }, { id: 'Transactions', icon: ArrowLeftRight, section: 'Sales' }, { id: 'WooCommerce', icon: PlugZap, section: 'Sales' }, { id: 'Website Products', icon: Box, section: 'Sales', parent: 'WooCommerce' }, { id: 'Website Orders', icon: ClipboardList, section: 'Sales', parent: 'WooCommerce' }, { id: 'Car Check', icon: CarFront, section: 'Sales', parent: 'WooCommerce' },
@@ -18,7 +19,7 @@ export const pageFromHash = () => NAV.find(({ id }) => pageSlug(id) === window.l
 
 export const allowedPageFor = (page, user) => user?.role === 'Packer'
   ? ['Orders', 'Packing', 'Inventory assistant'].includes(page) ? page : 'Packing'
-  : (page === 'Transactions' && !['Admin', 'Store Manager'].includes(user?.role)) || (['Credit Buyer', 'Purchase', 'Invoices'].includes(page) && !canInquire(user)) || (user?.role !== 'Admin' && ['Team', 'Activity', 'System settings'].includes(page)) ? 'Overview' : page;
+  : (['Transactions', 'Accounts'].includes(page) && !['Admin', 'Store Manager'].includes(user?.role)) || (['Credit Buyer', 'Purchase', 'Invoices'].includes(page) && !canInquire(user)) || (user?.role !== 'Admin' && ['Team', 'Activity', 'System settings'].includes(page)) ? 'Overview' : page;
 
 export const ROLE_PERMISSIONS = {
   Admin: { edit: true, sell: true, team: true }, 'Store Manager': { edit: true, sell: true, team: false }, 'Sales Person': { edit: false, sell: true, team: false }, Packer: { edit: false, sell: false, team: false },

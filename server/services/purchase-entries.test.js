@@ -76,10 +76,14 @@ test('store receipt and direct delivery create catalog records without duplicate
   const handlers = {}, products = [], purchases = [];
   const app = Object.fromEntries(['get', 'post', 'patch'].map(method => [method, (path, ...chain) => { handlers[method + ' ' + path] = chain.at(-1); }]));
   registerPurchaseRoutes({ app, dataSource: 'demo', demoPurchases: purchases, demoProductStore: products,
+    resolvePartyAccount: async id => id === 'supplier-test' ? { _id: id, name: 'Supplier' } : null,
     requireAuth() {}, requireInquiry() {}, requireManager() {}, findProductBySku: async sku => products.find(p => p.sku === sku),
     nextDemoProductNumber: () => products.length + 1, validateProduct: value => ({ ...value, locations: [] }), invalidateSearchCache: async () => {} });
   const response = () => ({ code: 200, set() {}, status(code) { this.code = code; return this; }, json(value) { return value; } });
-  const call = (key, request, res = response()) => handlers[key](request, res, error => { throw error; });
+  const call = (key, request, res = response()) => {
+    if (key === 'post /api/purchases') request = { ...request, body: { supplierAccountId: 'supplier-test', ...request.body } };
+    return handlers[key](request, res, error => { throw error; });
+  };
   const seller = { id: 's1', name: 'Seller', role: 'Sales Person', warehouse: 'KG' };
   const manager = { id: 'm1', name: 'Manager', role: 'Store Manager', warehouse: 'KG' };
   const body = { sku: 'A1', brand: 'Bosch', name: 'Filter', quantity: 1, unitCost: 100, delivery: 'store', supplier: 'Supplier' };
@@ -91,7 +95,7 @@ test('store receipt and direct delivery create catalog records without duplicate
     purchases.push(entry);
     return entry;
   };
-  const first = (await call('post /api/purchases', { user: seller, body })).purchase;
+  const first = (await call('post /api/purchases', { user: seller, body: { ...body, supplierAccountId: 'supplier-test' } })).purchase;
   assert.equal(products.length, 0);
   const review = (id, user = manager) => call('post /api/purchases/:id/review', { user, params: { id }, body: { action: 'confirm', rack: 'G-12A' } });
   const received = await review(first.id);
@@ -158,4 +162,12 @@ test('store receipt and direct delivery create catalog records without duplicate
   await review(unnamed.id);
   assert.equal(products.find(p => p.sku === 'NO-NAME').name, '');
   assert.equal(products.find(p => p.sku === 'NO-NAME').locations[0].qty, 1);
+  const cashPurchase = (await call('post /api/purchases', { user: seller, body: {
+    ...body, sku: 'CASH-7500', quantity: 3, unitCost: 2500, supplierMethod: 'cash',
+  } })).purchase;
+  const cashReceipt = await call('post /api/purchases/:id/review', { user: manager, params: { id: cashPurchase.id },
+    body: { action: 'confirm', supplierPayment: { amount: 7500, method: 'cash', reference: 'CASH-1' } } });
+  assert.equal(cashReceipt.purchase.settlement.supplier.paidPaise, 750000);
+  assert.equal(cashReceipt.purchase.settlement.supplier.duePaise, 0);
+  assert.equal(cashReceipt.purchase.supplierPayments[0].method, 'cash');
 });

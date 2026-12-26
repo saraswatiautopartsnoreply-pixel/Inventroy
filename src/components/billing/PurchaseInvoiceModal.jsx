@@ -2,13 +2,15 @@ import { Box, Printer } from 'lucide-react';
 import { Modal } from '../Modal.jsx';
 import { fmt } from '../../utils/app-constants.js';
 import { warehouses } from '../../data.js';
+import { LedgerPaymentContext } from '../accounts/LedgerPaymentContext.jsx';
 
-export function PurchaseInvoiceModal({ entry, onClose }) {
+export function PurchaseInvoiceModal({ entry, onClose, ledgerContext, onRecordPayment }) {
   const lines = entry.items?.length ? entry.items : [entry];
   const balance = entry.settlement.supplier;
   const warehouse = warehouses.find(item => item.code === entry.warehouse)?.name || entry.warehouse;
   return <Modal title="Purchase invoice details" onClose={onClose} wide>
     <div className="invoice-sheet">
+      <LedgerPaymentContext entry={ledgerContext} />
       <header className="invoice-head"><div><div className="invoice-brand"><Box size={19} /> Saraswati Inventory System</div><span>Purchase record</span></div>
         <div className="invoice-number"><strong>{entry.number}</strong><span>{new Date(entry.reviewedAt || entry.createdAt).toLocaleDateString('en-IN')}</span></div></header>
       <div className="invoice-parties"><div><small>SUPPLIER</small><strong>{entry.supplier || 'Not recorded'}</strong>
@@ -23,7 +25,7 @@ export function PurchaseInvoiceModal({ entry, onClose }) {
       {entry.notes && <div className="invoice-note">Notes · {entry.notes}</div>}
       <div className="invoice-note">Internal purchase record. Refer to the supplier invoice for tax documentation.</div>
     </div>
-    <footer className="modal-actions invoice-actions"><button className="button button-quiet" onClick={onClose}>Close</button>
+    <footer className="modal-actions invoice-actions">{onRecordPayment && <button className="button button-quiet" onClick={onRecordPayment}>Record supplier payment</button>}<button className="button button-quiet" onClick={onClose}>Close</button>
       <button className="button button-primary" onClick={() => window.print()}><Printer size={15} /> Print record</button></footer>
   </Modal>;
 }

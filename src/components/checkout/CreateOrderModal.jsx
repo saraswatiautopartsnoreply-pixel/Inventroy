@@ -4,6 +4,7 @@ import { calculateGstTotals, lineGstAmounts, productGstRate } from '../../../sha
 import { warehouses } from '../../data.js';
 import { fmt, availableFor } from '../../utils/app-constants.js';
 import { api } from '../../services/api.js';
+import { AccountCustomerChoice } from '../accounts/PartyPicker.jsx';
 import { Modal } from '../Modal.jsx';
 import { useCreditBuyerWarning } from './CreditBuyerWarning.jsx';
 import { PricingHistoryPanel } from './PricingHistoryPanel.jsx';
@@ -17,6 +18,9 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
   const [warehouse, setWarehouse] = useState(initialWarehouse);
   const [packerId, setPackerId] = useState('');
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '', address: '', gstin: '' });
+  const [useAccount, setUseAccount] = useState(false);
+  const [account, setAccount] = useState(null);
+  const selectAccount = value => { setAccount(value); setCustomer({ name: value?.name || '', phone: value?.phone || '', email: value?.email || '', address: value?.address || '', gstin: value?.gstin || '' }); };
   const [creditDueDate, setCreditDueDate] = useState('');
   const warehouseOptions = user?.role === 'Store Manager' ? warehouses.filter((location) => location.code === user.warehouse) : warehouses;
   const [items, setItems] = useState(() => cartItems.length ? cartItems.map(({ product, quantity }) => makeLine({ sku: product.sku, quantity, unitPrice: product.price ? String(product.price) : '', priceIncludesGst: Boolean(product.priceIncludesGst), gstRate: productGstRate(product.gstRate) })) : [makeLine()]);
@@ -33,6 +37,7 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
 
   const submit = async (event) => {
     event.preventDefault(); setError('');
+    if (useAccount && !account) { setError('Choose a saved customer account.'); return; }
     if (!items.length || items.some(item => !item.sku || !Number.isSafeInteger(Number(item.quantity)) || Number(item.quantity) < 1)) {
       setError('Choose a product and enter a valid quantity for every line.'); return;
     }
@@ -40,9 +45,9 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
     if (hasInvalidComplimentary) { setError('Complimentary sale can only be selected for an item priced at zero.'); return; }
     setSaving(true);
     try {
-      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod);
+      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod, useAccount);
       if (!buyerChoice) return;
-      await onSave({ warehouse, ...(salesRequest ? {} : { packerId }), customer, ...buyerChoice,
+      await onSave({ warehouse, ...(salesRequest ? {} : { packerId }), customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}),
         items: items.map(({ lineId: _lineId, ...item }) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice || 0) })),
         discountAmount: Number(discountAmount), shippingAmount: Number(shippingAmount), paymentMethod,
         ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: amountPaid === '' ? undefined : Number(amountPaid) });
@@ -53,11 +58,12 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
       <section className="checkout-section">
         <h3>Sale details</h3>
         <div className="checkout-details">
-          <label className="field"><span>Customer name</span><input autoFocus required value={customer.name} onChange={event => setCustomer({ ...customer, name: event.target.value })} placeholder="Customer or company" /></label>
+          {!useAccount && <label className="field"><span>Customer name</span><input autoFocus required value={customer.name} onChange={event => setCustomer({ ...customer, name: event.target.value })} placeholder="Customer or company" /></label>}
           <label className="field"><span>Warehouse</span><select value={warehouse} onChange={event => { setWarehouse(event.target.value); setPackerId(''); if (!salesRequest) onWarehouseChange(event.target.value); }}>{warehouseOptions.map(location => <option key={location.code} value={location.code}>{location.code} - {location.name}</option>)}</select></label>
           {!salesRequest && <label className="field"><span>Packer</span><select required value={packerId} disabled={loading || !packers.length} onChange={event => setPackerId(event.target.value)}><option value="">{loading ? 'Loading packers...' : 'Select a packer'}</option>{packers.map(packer => <option key={packer.id} value={packer.id}>{packer.name}</option>)}</select></label>}
         </div>
-        <details className="checkout-details-toggle">
+        <AccountCustomerChoice enabled={useAccount} onToggle={enabled => { setUseAccount(enabled); if (!enabled) setAccount(null); }} account={account} onChange={selectAccount} />
+        {!useAccount && <details className="checkout-details-toggle">
           <summary>Customer contact &amp; billing{customer.phone || customer.email || customer.address || customer.gstin ? ' · added' : ' · optional'}</summary>
           <div className="checkout-details">
             <label className="field"><span>Phone</span><input type="tel" value={customer.phone} onChange={event => setCustomer({ ...customer, phone: event.target.value })} placeholder="Optional" /></label>
@@ -65,7 +71,7 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
             <label className="field"><span>GSTIN</span><input value={customer.gstin} onChange={event => setCustomer({ ...customer, gstin: event.target.value.toUpperCase() })} placeholder="Optional" /></label>
             <label className="field checkout-address"><span>Billing / delivery address</span><input value={customer.address} onChange={event => setCustomer({ ...customer, address: event.target.value })} placeholder="Optional for counter sale" /></label>
           </div>
-        </details>
+        </details>}
         {!salesRequest && !packers.length && !loading && <p className="form-error">No approved packers are assigned to {warehouse}. An admin must approve a packer before the sale can be created.</p>}
         {salesRequest && <p className="order-stock-warning">The manager reviews each line before stock is reduced.</p>}
       </section>

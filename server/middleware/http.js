@@ -17,7 +17,14 @@ export function configureHttpMiddleware(app, { express, helmet, cookieParser, ra
 
 export function registerErrorHandler(app) {
   app.use((error, _request, response, _next) => {
-    if (error?.code === 11000) return response.status(409).json({ error: 'A record with that SKU, barcode or order number already exists.' });
+    if (error?.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      const message = field === 'nameKey' ? 'A party account with this name already exists.'
+        : field === 'identityKey' ? 'A party account with this name and GSTIN already exists.'
+        : field === 'requestId' || field === 'reversesId' ? 'This posting has already been recorded or reversed.'
+          : 'A record with that SKU, barcode or reference already exists.';
+      return response.status(409).json({ error: message });
+    }
     console.error('API request failed:', error);
     response.status(error.status || 500).json({ error: error.status ? error.message : 'The request could not be completed.' });
   });
