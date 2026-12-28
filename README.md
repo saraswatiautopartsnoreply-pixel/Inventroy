@@ -53,6 +53,16 @@ Users can add a passkey after signing in by selecting their avatar in the top ba
 
 Set `PASSKEY_RP_ID` to the stable hostname only (for example `inventory.example.com`) and `PASSKEY_ORIGIN` to the full HTTPS origin (for example `https://inventory.example.com`) before staff enroll passkeys. The local default can use `localhost`. Passkeys are bound to the domain; changing from a temporary tunnel to a different hostname requires enrolling new passkeys at the stable domain. Password sign-in remains available for recovery. This connects a passkey stored by Google Password Manager; it does not add Google OAuth or link Google account identities to the inventory account.
 
+## Direct UPI payment sharing
+
+Configure the business UPI ID and payee name in System settings. To share direct UPI requests, set `PUBLIC_PAYMENT_URL` to a separate, publicly reachable HTTPS origin, for example `https://pay.example.com`. Payment links use only this address. The inventory uses its existing worker login.
+
+On Render, the app automatically uses the web service's `RENDER_EXTERNAL_URL` for payment links. The same address also serves the worker login. Old tunnel settings are ignored on Render. Share an existing request again to generate its link with the current address.
+
+For a separate Cloudflare Quick Tunnel, an admin can update the payment tunnel address in System settings without restarting the app. Alternatively, set `PAYMENT_TUNNEL_LOG_FILE` to the local log file for the payment tunnel alone. The app reads the latest Quick Tunnel URL from that file when preparing a link. The log must contain the URL printed by Cloudflare. When this setting is present, it takes precedence over the saved address and `PUBLIC_PAYMENT_URL`. A missing or unreadable log disables HTTPS sharing until corrected. Never use the worker tunnel log. Existing requests use the current address when shared again, while previously shared URLs cannot be repaired after a tunnel expires. For permanent links, use a stable payment-only hostname.
+
+Copy link and WhatsApp share a short HTTPS payment page. The page displays the amount, QR and UPI app choices. The payment hostname and Cloudflare quick tunnels serve only payment pages, their QR and stylesheet, and the signature-verified Razorpay webhook. Inventory pages and APIs return 404 on those addresses. `PUBLIC_PAYMENT_HOSTS` can list additional payment-only hostnames. Cloudflare requests are treated as public even when their origin Host header is rewritten. A quick tunnel address changes when recreated, so update `PUBLIC_PAYMENT_URL` if it changes. WhatsApp controls link previews. Use Share QR image or Save QR to send the image separately. Verify the actual bank credit before recording payment. UPI apps may allow amount changes, and cancelling a request cannot revoke a QR already shared.
+
 ## Razorpay (bas ab or update nahi)
 
 set "Razorpay_SECRET_key" and "razorpay_consumer_key" in the API server environment. and a refresh button to check payment status In Razorpay, set the webhook URL to https://your-domain/api/webhooks/razorpay, use the same secret as RAZORPAY_WEBHOOK_SECRET in the server .env, and subscribe to payment_link.paid, payment_link.partially_paid, payment_link.cancelled, payment_link.expired, and payment.failed.
@@ -64,6 +74,8 @@ Packing photos and videos use Backblaze B2 when the following server environment
 Packer uploads compress images to WebP before sending them to the API. The app also accepts MP4, WebM, and QuickTime videos up to 30 MB. Managers view media through an authenticated app endpoint, so bucket credentials and direct public URLs are not exposed. Unkept media expires after seven days; kept media remains until manually deleted. Existing MongoDB media can be previewed and then moved with `npm run migrate:packing-media` and `npm run migrate:packing-media -- --apply`. The migration uploads each file before removing its MongoDB binary, and failed records remain in MongoDB for a retry. Back up MongoDB before migration.
 
 ## Production deployment and safe updates
+
+The inventory uses the application's existing worker login. A custom domain and Cloudflare Access are optional. To share direct UPI requests, configure `PUBLIC_PAYMENT_URL` with a separate public payment-only HTTPS hostname when ready. Without it, direct UPI sharing remains disabled.
 
 The included `render.yaml` deploys the React app and API as one HTTPS web service in Singapore, with a private Redis-compatible cache and a `/api/health` readiness check. It expects a MongoDB Atlas replica-set URI from the Render secret prompt; it does not create a MongoDB cluster or change an existing Atlas database. Choose the Atlas cluster in the same region as the app where possible. Render Key Value and web compute are billable services; review current prices before creating the Blueprint.
 

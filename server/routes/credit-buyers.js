@@ -1,6 +1,8 @@
 import { creditBalance, creditBuyerView, creditPaymentInput, creditScope, indiaDate, validCreditDate } from '../services/credit-buyers.js';
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
 import { checkoutCreditMatches, checkoutCreditQuery, groupCreditOrders, loadCreditOrderMetadata } from '../services/checkout-credit.js';
+import { UpiRequest } from '../models/UpiRequest.js';
+import { demoUpiRequests } from '../services/upi-request-store.js';
 
 const creditFilter = { $or: [{ creditSale: true }, { paymentMethod: 'credit' }], status: { $nin: ['cancelled', 'rejected'] } };
 const isCredit = order => order.creditSale === true || order.paymentMethod === 'credit';
@@ -113,6 +115,10 @@ export function registerCreditBuyerRoutes(context) {
       const order = await findOrder(request, scope);
       if (!order) return response.status(404).json({ error: 'Credit sale not found.' });
       if (!canCollect(order)) return response.status(409).json({ error: 'Payments can be recorded after approval on an active sale.' });
+      const pendingUpi = context.dataSource === 'mongodb'
+        ? await UpiRequest.exists({ orderId: String(order._id), status: 'pending' })
+        : demoUpiRequests.some(item => item.orderId === String(order.id) && item.status === 'pending');
+      if (pendingUpi) return response.status(409).json({ error: 'Verify or cancel the pending direct UPI request in Payment Links first.' });
       if (order.paymentLinkLock?.until > new Date()) return response.status(409).json({ error: 'A Razorpay link is being created. Refresh and try again.' });
       if (creditBuyerView(order).paymentLinkActive) return response.status(409).json({ error: 'An active payment link exists. Use its payment status before recording a manual payment.' });
       const balance = creditBalance(order);
@@ -126,6 +132,7 @@ export function registerCreditBuyerRoutes(context) {
       if (context.dataSource === 'mongodb') {
         updated = await Order.findOneAndUpdate({ _id: order._id, ...scope, ...creditFilter, status: order.status,
           total: order.total, amountPaid: order.amountPaid == null ? { $in: [null, 0] } : order.amountPaid,
+          pendingUpiRequest: { $in: ['', null] },
           'paymentLink.status': { $nin: ['created', 'issued', 'partially_paid'] },
           $or: [{ 'paymentLinkLock.until': { $exists: false } }, { 'paymentLinkLock.until': { $lte: new Date() } }] },
         { $set: changes, $push: { creditPayments: payment } }, { new: true, runValidators: true }).lean();

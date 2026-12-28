@@ -1,3 +1,4 @@
+import { createAdminDeletionService } from '../services/admin-deletions.js';
 export function registerPackingRoutes(context) {
   const {
     PackingPhoto,
@@ -150,19 +151,12 @@ export function registerPackingRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.delete('/api/packing-photos/:id', requireAuth, requireManager, async (request, response, next) => {
+  app.delete('/api/packing-photos/:id', requireAuth, context.requireAdmin, async (request, response, next) => {
     try {
-      let deleted;
-      if (context.dataSource === 'mongodb') {
-        if (!mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Packing photo not found.' });
-        const photo = await PackingPhoto.findById(request.params.id).select('storageProvider storageFileId storageFileName').lean();
-        if (!photo) return response.status(404).json({ error: 'Packing photo not found.' });
-        if (photo.storageProvider === 'backblaze') await deleteBackblazeMedia(photo.storageFileId, photo.storageFileName);
-        deleted = (await PackingPhoto.deleteOne({ _id: request.params.id })).deletedCount;
-      } else { const previousLength = context.demoPackingPhotos.length; context.demoPackingPhotos = context.demoPackingPhotos.filter((photo) => photo.id !== request.params.id); deleted = previousLength - context.demoPackingPhotos.length; }
-      if (!deleted) return response.status(404).json({ error: 'Packing photo not found.' });
-      return response.status(204).end();
+      if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'Deletion requires persistent MongoDB storage.' });
+      const result = await createAdminDeletionService(context).confirmDeleteRecord('media', request.params.id, request.body || {}, request.user);
+      return response.json(result);
     } catch (error) { return next(error); }
   });
-  
+
 }

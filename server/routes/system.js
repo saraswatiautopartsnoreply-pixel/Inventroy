@@ -3,6 +3,10 @@ import { creditBalance, creditScope, paymentLinkAmount, verifiedLinkPayment } fr
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
 import { transactionScope, WAREHOUSES } from '../services/transactions.js';
 import { invoiceProfileInput } from '../services/invoice-profile.js';
+import { upiSettingsInput } from '../../shared/upi-payment.js';
+import { paymentTunnelInputError, paymentTunnelOrigin, renderPaymentOrigin } from '../../shared/payment-origin.js';
+import { UpiRequest } from '../models/UpiRequest.js';
+import { demoUpiRequests } from '../services/upi-request-store.js';
 
 export function registerSystemRoutes(context) {
   const demoLinkLocks = new Set();
@@ -138,7 +142,7 @@ export function registerSystemRoutes(context) {
   });
   
   app.get('/api/settings', requireAuth, requireInquiry, async (_request, response, next) => {
-    try { return response.json({ settings: await loadSystemSettings() }); }
+    try { return response.json({ settings: { ...await loadSystemSettings(), renderPaymentOrigin: renderPaymentOrigin(process.env) } }); }
     catch (error) { return next(error); }
   });
   
@@ -147,7 +151,13 @@ export function registerSystemRoutes(context) {
       if (typeof request.body.allowZeroStockSales !== 'boolean') return response.status(400).json({ error: 'Choose whether zero-stock sales are allowed.' });
       const profile = request.body.invoiceProfile === undefined ? null : invoiceProfileInput(request.body.invoiceProfile);
       if (profile?.error) return response.status(400).json({ error: profile.error });
-      const changes = { allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}) };
+      const upi = request.body.upiPayment === undefined ? null : upiSettingsInput(request.body.upiPayment);
+      if (upi?.error) return response.status(400).json({ error: upi.error });
+      const tunnelInput = renderPaymentOrigin(process.env) || request.body.paymentTunnelUrl === undefined ? undefined : String(request.body.paymentTunnelUrl || '').trim();
+      const tunnel = tunnelInput ? paymentTunnelOrigin(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) : '';
+      if (tunnelInput && !tunnel) return response.status(400).json({ error: paymentTunnelInputError(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) });
+      const changes = { allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}), ...(upi ? { upiPayment: upi.value } : {}),
+        ...(tunnelInput !== undefined ? { paymentTunnelUrl: tunnel } : {}) };
       let settings;
       if (context.dataSource === 'mongodb') {
         const saved = await SystemSetting.findOneAndUpdate(
@@ -155,12 +165,12 @@ export function registerSystemRoutes(context) {
           { $set: changes },
           { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
         ).lean();
-        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {} };
+        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {}, upiPayment: saved.upiPayment || {}, paymentTunnelUrl: saved.paymentTunnelUrl || '' };
       } else {
         context.demoSystemSettings = { ...context.demoSystemSettings, ...changes };
         settings = { ...context.demoSystemSettings };
       }
-      return response.json({ settings });
+      return response.json({ settings: { ...settings, renderPaymentOrigin: renderPaymentOrigin(process.env) } });
     } catch (error) { return next(error); }
   });
   
@@ -182,6 +192,10 @@ export function registerSystemRoutes(context) {
         ? await Order.findOne({ _id: request.params.id, ...scope })
         : context.demoOrders.find((item) => item.id === request.params.id && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
       if (!order) return response.status(404).json({ error: 'Order not found.' });
+      const pendingUpi = context.dataSource === 'mongodb'
+        ? await UpiRequest.exists({ orderId: String(order._id), status: 'pending' })
+        : demoUpiRequests.some(item => item.orderId === String(order.id) && item.status === 'pending');
+      if (pendingUpi) return response.status(409).json({ error: 'A direct UPI request is pending for this sale. Verify or cancel it in Payment Links first.' });
       const current = typeof order.toObject === 'function' ? order.toObject() : order;
       if (['pending_approval', 'rejected', 'cancelled'].includes(current.status) || current.paymentStatus === 'refunded') {
         return response.status(409).json({ error: 'Payment links are available for approved, active orders.' });
@@ -202,6 +216,7 @@ export function registerSystemRoutes(context) {
       if (context.dataSource === 'mongodb') {
         const claim = await Order.findOneAndUpdate({ _id: order._id, ...scope, total: current.total,
           amountPaid: current.amountPaid == null ? { $in: [null, 0] } : current.amountPaid,
+          pendingUpiRequest: { $in: ['', null] },
           status: current.status, 'paymentLink.status': { $nin: ['created', 'issued', 'partially_paid'] },
           $or: [{ 'paymentLinkLock.until': { $exists: false } }, { 'paymentLinkLock.until': { $lte: new Date() } }] },
         { $set: { paymentLinkLock: { token, until: new Date(Date.now() + 60000) } } }, { new: true });

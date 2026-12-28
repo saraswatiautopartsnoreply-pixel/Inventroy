@@ -10,6 +10,7 @@ import { PurchasesPage } from './Purchases.jsx';
 import { NAV, pageSlug, pageFromHash, allowedPageFor, ROLE_PERMISSIONS, canInquire, PRODUCT_PAGE_SIZE, normalizeSearchValue, productDisplayName, displayProductNumber, availableFor } from './utils/app-constants.js';
 import { api, conditionalApi } from './services/api.js';
 import { Modal } from './components/Modal.jsx';
+import { AdminDeleteDialog } from './components/admin/AdminDeleteButton.jsx';
 import { ProductForm } from './components/inventory/ProductForm.jsx';
 import { AlternativesModal } from './components/inventory/AlternativesModal.jsx';
 import { PasskeyManagerModal } from './components/security/PasskeyManagerModal.jsx';
@@ -29,8 +30,10 @@ import { QuickSaleModal } from './components/checkout/QuickSaleModal.jsx';
 import { ShoppingCartModal } from './components/checkout/ShoppingCartModal.jsx';
 import { CreateOrderModal } from './components/checkout/CreateOrderModal.jsx';
 import { PaymentLinkModal } from './components/payments/PaymentLinkModal.jsx';
+import { UpiRequestModal } from './components/payments/UpiRequestModal.jsx';
 import { PaymentLinksPage } from './pages/PaymentLinks.jsx';
 import { AccountsPage } from './pages/Accounts.jsx';
+import { DeletionCenter } from './pages/DeletionCenter.jsx';
 import { TransactionsPage } from './pages/Transactions.jsx';
 import { InvoicesPage } from './pages/Invoices.jsx';
 import { InvoiceModal } from './components/billing/InvoiceModal.jsx';
@@ -69,6 +72,7 @@ function App() {
   };
   const themeToggle = <button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} aria-pressed={theme === 'dark'}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>;
   const [products, setProducts] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState('');
   const [productPage, setProductPage] = useState(1);
@@ -133,6 +137,7 @@ function App() {
   const packerRequestRef = useRef(0);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [paymentLinkData, setPaymentLinkData] = useState(null);
+  const [upiOrder, setUpiOrder] = useState(null);
   const [paymentLinks, setPaymentLinks] = useState([]);
   const [paymentLinksLoading, setPaymentLinksLoading] = useState(false);
   const [paymentLinksSaving, setPaymentLinksSaving] = useState(false);
@@ -388,21 +393,18 @@ function App() {
       setModalProduct(null); setToast(payload.id ? 'Product updated' : `Product added · ID ${displayProductNumber(saved)}`);
     } catch (failure) { throw failure; }
   };
-  const deleteProduct = async (product) => {
-    const onHand = stockTotal(product);
-    const detail = onHand ? ` This removes ${onHand} units across its warehouse locations as well.` : '';
-    if (!window.confirm(`Permanently delete ${productDisplayName(product)} (${product.sku})?${detail} This cannot be undone.`)) return;
-    try {
-      await api(`/products/${encodeURIComponent(product.id)}`, { method: 'DELETE' });
-      setProducts((old) => old.filter((item) => item.id !== product.id));
-      setSearchResponse((old) => old ? { ...old, items: old.items.filter((item) => item.id !== product.id), total: Math.max(0, old.total - 1) } : old);
-      setProductTotal((count) => Math.max(0, count - 1));
-      setInventoryRevision((revision) => revision + 1);
-      api('/products/summary').then(setProductSummary).catch(() => {});
-      addActivity('Deleted product', `${product.sku} · ${productDisplayName(product)}`);
-      if (editingProduct?.id === product.id) { setEditingProduct(null); setModalProduct(null); }
-      setToast(`${product.sku} deleted`);
-    } catch (failure) { setToast(failure.message); }
+  const deleteProduct = product => setDeleteTarget(product);
+  const productDeleted = () => {
+    const product = deleteTarget;
+    if (!product) return;
+    setProducts(old => old.filter(item => item.id !== product.id));
+    setSearchResponse(old => old ? { ...old, items: old.items.filter(item => item.id !== product.id), total: Math.max(0, old.total - 1) } : old);
+    setProductTotal(count => Math.max(0, count - 1));
+    setInventoryRevision(revision => revision + 1);
+    api('/products/summary').then(setProductSummary).catch(() => {});
+    addActivity('Deleted product', `${product.sku} · ${productDisplayName(product)}`);
+    if (editingProduct?.id === product.id) { setEditingProduct(null); setModalProduct(null); }
+    setToast(`${product.sku} deleted`);
   };
   const localQueryProducts = products.filter((p) => {
     const searchTerm = normalizeSearchValue(query);
@@ -472,15 +474,38 @@ function App() {
     catch (failure) { setToast(failure.message); }
   };
 
-  const createOrder = async (payload) => { const result = await api('/orders', { method: 'POST', body: JSON.stringify(payload) }); setOrders((old) => [result.order, ...old]); window.dispatchEvent(new Event('stockroom:orders-changed')); setCartItems([]); if (result.order.status !== 'pending_approval') { try { const productResult = await api(`/products?page=${productPage}&limit=${PRODUCT_PAGE_SIZE}`); setProducts(productResult.items); setProductTotal(productResult.total); } catch { /* periodic refresh reconciles catalog prices and stock */ } } setOrderModalOpen(false); setToast(result.message || (result.order.assignedName ? `Order assigned to ${result.order.assignedName} for packing.` : `Order ${result.order.orderNumber} created and queued for packing.`)); };
+  const offerUpiLink = (order, payload) => {
+    if (payload.paymentMethod !== 'upi_link') return false;
+    if (order.status === 'pending_approval') {
+      setToast('Sale sent for approval. Create the UPI link from Credit Buyer after approval.');
+    } else if (Number(order.balanceDue) > 0) {
+      setUpiOrder(order);
+    } else {
+      setToast('No outstanding amount is available for a UPI link.');
+    }
+    return true;
+  };
+  const createOrder = async payload => {
+    const result = await api('/orders', { method: 'POST', body: JSON.stringify(payload) });
+    setOrders(old => [result.order, ...old]); window.dispatchEvent(new Event('stockroom:orders-changed')); setCartItems([]);
+    if (result.order.status !== 'pending_approval') {
+      try { const products = await api(`/products?page=${productPage}&limit=${PRODUCT_PAGE_SIZE}`); setProducts(products.items); setProductTotal(products.total); }
+      catch { /* periodic refresh reconciles stock */ }
+    }
+    setOrderModalOpen(false);
+    if (!offerUpiLink(result.order, payload)) setToast(result.message || (result.order.assignedName ? `Order assigned to ${result.order.assignedName} for packing.` : `Order ${result.order.orderNumber} created.`));
+  };
   const createQuickSale = async (payload) => {
     const result = await api('/orders', { method: 'POST', body: JSON.stringify(payload) });
     setOrders((old) => [result.order, ...old]); window.dispatchEvent(new Event('stockroom:orders-changed'));
     if (result.order.status !== 'pending_approval') {
       try { const productResult = await api(`/products?page=${productPage}&limit=${PRODUCT_PAGE_SIZE}`); setProducts(productResult.items); setProductTotal(productResult.total); } catch { /* the ten-second refresh will reconcile stock */ }
     }
-    setQuickSellProduct(null); if (result.order.status !== 'pending_approval') setInvoiceOrder(result.order);
-    setToast(result.message || `${result.order.items[0].sku} sold and assigned to ${result.order.assignedName}.`);
+    setQuickSellProduct(null);
+    if (!offerUpiLink(result.order, payload)) {
+      if (result.order.status !== 'pending_approval') setInvoiceOrder(result.order);
+      setToast(result.message || `${result.order.items[0].sku} sold and assigned to ${result.order.assignedName}.`);
+    }
   };
   const approveSalesRequest = async (order, message) => { setOrders((old) => old.map((entry) => entry.id === order.id ? order : entry)); if (order.status !== 'pending_approval' || order.stockDeductedAt) { try { const productResult = await api(`/products?page=${productPage}&limit=${PRODUCT_PAGE_SIZE}`); setProducts(productResult.items); setProductTotal(productResult.total); } catch { /* inventory refresh reconciles stock after review */ } } setToast(message || `${order.orderNumber} review saved.`); };
   const openPaymentLink = async (order) => {
@@ -608,7 +633,7 @@ function App() {
   return <InvoiceProfileContext.Provider value={systemSettings.invoiceProfile}><div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
-      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing', 'Inventory assistant'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (!['Transactions', 'Accounts'].includes(id) || ['Admin', 'Store Manager'].includes(currentUser.role)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
+      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing', 'Inventory assistant'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (!['Transactions', 'Accounts'].includes(id) || ['Admin', 'Store Manager'].includes(currentUser.role)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (!['System settings', 'Deletion center'].includes(id) || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
       <div className="sidebar-bottom"><div className="warehouse-status"><span className="live-dot" /><div><strong>Inventory service</strong><small>Connected</small></div><span className="sync-pulse" /></div><button className="user-menu" onClick={handleLogout}><span className="avatar">{currentUser.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span><span className="user-info"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span><LogOut size={16} /></button></div>
     </aside>
     {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
@@ -631,7 +656,7 @@ function App() {
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
           {!searchPending && searchResponse && inventorySearching && <p className="search-feedback" role="status">{Number(searchResponse.total || 0).toLocaleString('en-IN')} {searchResponse.total === 1 ? 'product' : 'products'} found</p>}
           {productsError && !inventorySearching && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
-          <InventoryTable products={productsLoading && !inventorySearching ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={inventorySearching ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (!inventorySearching && productsLoading)} localSearch={Boolean(searchError)} searching={inventorySearching} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} />
+          <InventoryTable products={productsLoading && !inventorySearching ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={inventorySearching ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (!inventorySearching && productsLoading)} localSearch={Boolean(searchError)} searching={inventorySearching} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={currentUser.role === 'Admin' ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} />
         </>}
         {page === 'Overview' && <Overview products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={overviewOrders?.queue || []} orderStats={overviewOrders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
@@ -641,12 +666,13 @@ function App() {
         {page === 'Sticker labels' && <><section className="page-heading"><div><h1>Sticker labels</h1><p>Create custom product labels and print them on your thermal printer.</p></div></section><iframe className="sticker-generator-frame" title="Sticker label generator" src="/sticker-gen-v2.html" /></>}
         {page === 'Team' && currentUser.role === 'Admin' && <Team users={users} currentUserId={currentUser.id} canManage={canManageTeam} onRoleChange={changeTeamRole} onWarehouseChange={changeTeamWarehouse} onApprove={approveUser} onDelete={deleteTeamMember} onInvite={() => { setTeamError(''); setTeamDraft({ name: '', phone: '', email: '', role: 'Packer', warehouse: 'KG' }); }} />}
         {page === 'Activity' && currentUser.role === 'Admin' && <ActivityPage events={auditActivity.events} sessions={auditActivity.sessions} users={users} retentionDays={auditActivity.retentionDays} loading={auditLoading || usersLoading} />}
+        {page === 'Deletion center' && currentUser.role === 'Admin' && <DeletionCenter />}
         {page === 'System settings' && currentUser.role === 'Admin' && <SystemSettingsPage settings={systemSettings} saving={settingsSaving} onSave={saveSystemSettings} />}
         {page === 'Orders' && <OrdersPage orders={orders} canCreate={canEdit || isSalesPerson} canPaymentLink={canInquire(currentUser)} onCreate={openNewOrder} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPaymentLink={openPaymentLink} onPhotos={setPhotoOrder} onApproved={approveSalesRequest} user={currentUser} />}
         {page === 'Packing' && <><PackerAlerts user={currentUser} /><OrdersPage orders={orders.filter((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status))} canCreate={false} packingOnly user={currentUser} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPhotos={setPhotoOrder} /></>}
         {page === 'Inventory assistant' && <InventoryAssistant api={api} user={currentUser} />}
         {page === 'Sales history' && <SalesHistoryPage orders={orders} onInvoice={setInvoiceOrder} />}
-        {page === 'Credit Buyer' && canInquire(currentUser) && <CreditBuyersPage api={api} />}
+        {page === 'Credit Buyer' && canInquire(currentUser) && <CreditBuyersPage api={api} user={currentUser} />}
         {page === 'Purchase' && canInquire(currentUser) && <PurchasesPage user={currentUser} api={api} />}
         {page === 'Invoices' && canInquire(currentUser) && <InvoicesPage user={currentUser} />}
         {page === 'Accounts' && ['Admin', 'Store Manager'].includes(currentUser.role) && <AccountsPage user={currentUser} />}
@@ -662,16 +688,18 @@ function App() {
     </main>
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
     {localFitmentProduct && <Modal title="Local Fitment" onClose={() => setLocalFitmentProduct(null)} wide><LocalFitmentContent api={api} initialSku={localFitmentProduct.sku || ''} canEdit={currentUser?.role === 'Admin'} /></Modal>}
-    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={deleteProduct} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}
+    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={currentUser.role === 'Admin' ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
     {quickSellProduct && <QuickSaleModal key={quickSellProduct.id} product={quickSellProduct} packers={packers} loading={packerLoading} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} salesRequest={isSalesPerson} user={currentUser} onWarehouseChange={loadPackers} onClose={() => setQuickSellProduct(null)} onSave={createQuickSale} />}
     {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
+    {upiOrder && <UpiRequestModal api={api} buyer={upiOrder} user={currentUser} onClose={() => setUpiOrder(null)} onChanged={() => window.dispatchEvent(new Event('stockroom:orders-changed'))} />}
     {paymentLinkData && <PaymentLinkModal data={paymentLinkData} onClose={() => setPaymentLinkData(null)} />}
     {photoOrder && <PackingPhotosModal order={photoOrder} user={currentUser} onClose={() => setPhotoOrder(null)} />}
     {cartOpen && <ShoppingCartModal items={cartItems} warehouse={currentUser.role === 'Store Manager' ? currentUser.warehouse : 'all'} onClose={() => setCartOpen(false)} onQuantity={updateCartQuantity} onRemove={removeCartItem} onCheckout={openCartCheckout} />}
     {teamDraft && <Modal title="Add team member" onClose={() => { setTeamDraft(null); setTeamError(''); }}><TeamForm user={teamDraft} error={teamError} onCancel={() => { setTeamDraft(null); setTeamError(''); }} onSave={addTeamMember} /></Modal>}
     {passkeyManagerOpen && <PasskeyManagerModal onClose={() => setPasskeyManagerOpen(false)} />}
+    {deleteTarget && <AdminDeleteDialog type="products" id={deleteTarget.id} onClose={() => setDeleteTarget(null)} onDeleted={productDeleted} />}
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
   </div></InvoiceProfileContext.Provider>;
 }

@@ -4,6 +4,7 @@ import { api } from '../services/api.js';
 import { Modal } from '../components/Modal.jsx';
 import { LedgerDocumentModal } from '../components/accounts/LedgerDocumentModal.jsx';
 import { PartyReturnModal } from '../components/accounts/PartyReturnModal.jsx';
+import { AdminDeleteButton } from '../components/admin/AdminDeleteButton.jsx';
 import { todayInIndia } from '../utils/app-constants.js';
 import '../styles/pages/accounts.css';
 
@@ -170,6 +171,7 @@ export function AccountsPage({ user }) {
           <button className="button button-quiet button-small" onClick={() => setModal('return')}>Return item</button>
           <button className="button button-quiet button-small" onClick={() => setModal('posting')}>Adjustment</button>
           <button className="button button-quiet button-small" disabled={linkBusy} onClick={() => linkHistory(false)}>Link history</button>
+          <AdminDeleteButton type="parties" id={selected.id} label={selected.name} onDeleted={() => { setSelected(null); setLedger(null); reload(); }} />
         </div>}
       </div>
       {linkInfo && <div className="account-notice">{linkInfo.linked ? 'History linked. ' : 'Unlinked exact-name matches. Verify the party before linking. '}

@@ -69,6 +69,7 @@ export function creditBuyerView(order, today = indiaDate()) {
     paymentStatus: balanceDue === 0 ? 'paid' : Number(order.amountPaid || 0) > 0 ? 'partial' : 'unpaid',
     overdue: Boolean(balanceDue > 0 && dueDate && dueDate < today),
     paymentLinkActive: ['created', 'issued', 'partially_paid'].includes(order.paymentLink?.status),
+    pendingUpiRequest: order.pendingUpiRequest || '',
     paymentLinkUrl: ['created', 'issued', 'partially_paid'].includes(order.paymentLink?.status) ? order.paymentLink?.url || '' : '',
     paymentLinkAmount: ['created', 'issued', 'partially_paid'].includes(order.paymentLink?.status) ? Number(order.paymentLink?.amountPaise || 0) / 100 : 0,
     payments: order.creditPayments || [] };

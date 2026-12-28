@@ -262,7 +262,8 @@ export function registerSalesRoutes(context) {
       const lines = Array.isArray(request.body.items) ? request.body.items : [];
 
       const shippingAmount = Math.max(0, Number(request.body.shippingAmount || 0));
-      const paymentMethod = ['cash', 'card', 'upi', 'bank_transfer', 'credit', 'razorpay'].includes(request.body.paymentMethod) ? request.body.paymentMethod : 'cash';
+      const requestUpiLink = request.body.paymentMethod === 'upi_link';
+      const paymentMethod = requestUpiLink ? 'credit' : ['cash', 'card', 'upi', 'bank_transfer', 'credit', 'razorpay'].includes(request.body.paymentMethod) ? request.body.paymentMethod : 'cash';
       const creditDueDate = paymentMethod === 'credit' ? String(request.body.creditDueDate || '') : '';
       if (paymentMethod === 'credit' && (!validCreditDate(creditDueDate) || !customer.name || /^walk[ -]?in customer$/i.test(customer.name))) {
         return response.status(400).json({ error: 'Enter the credit buyer’s name and a valid due date if provided.' });
@@ -327,10 +328,11 @@ export function registerSalesRoutes(context) {
           return response.status(400).json({ error: 'Enter a valid initial payment between zero and the order total.' });
         }
       }
-      const amountPaid = Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
+      const amountPaid = requestUpiLink ? 0 : Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
       if (customerAccountId) order.customerAccountId = customerAccountId;
+      if (requestUpiLink) order.paymentLinkPreference = 'upi';
       if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {

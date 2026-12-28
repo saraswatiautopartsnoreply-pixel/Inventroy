@@ -3,6 +3,9 @@ import { registerPartyAccountRoutes } from './party-accounts.js';
 import { registerPartyReturnRoutes } from './party-returns.js';
 import { registerTransactionRoutes } from './transactions.js';
 import { registerInvoiceRoutes } from './invoices.js';
+import { registerUpiRequestRoutes } from './upi-requests.js';
+import { registerPublicUpiRoutes } from './public-upi.js';
+import { registerAdminDeletionRoutes } from './admin-deletions.js';
 import { registerAuthRoutes } from './auth.js';
 import { registerInventoryRoutes } from './inventory.js';
 import { registerFitmentRoutes } from './fitment.js';
@@ -17,11 +20,14 @@ import { registerPackingRoutes } from './packing.js';
 import { registerIntegrationRoutes } from './integrations.js';
 
 export function registerApplicationRoutes(routeContext) {
+  registerPublicUpiRoutes(routeContext);
+  registerAdminDeletionRoutes(routeContext);
   registerPartyAccountRoutes(routeContext);
   registerPartyReturnRoutes(routeContext);
   registerSystemRoutes(routeContext);
   registerTransactionRoutes(routeContext);
   registerInvoiceRoutes(routeContext);
+  registerUpiRequestRoutes(routeContext);
   registerAuthRoutes(routeContext);
   registerInventoryRoutes(routeContext);
   registerFitmentRoutes(routeContext);

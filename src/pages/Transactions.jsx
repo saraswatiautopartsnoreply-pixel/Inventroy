@@ -1,3 +1,4 @@
+import { AdminDeleteButton } from '../components/admin/AdminDeleteButton.jsx';
 import { Component, useEffect, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText, Link2, Plus, RefreshCw, Search, Warehouse } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -162,7 +163,7 @@ function TransactionsContent({ user }) {
           <td data-label="Party">{row.party || '—'}</td><td data-label="Warehouse">{row.warehouse}</td>
           <td data-label="Date">{dateLabel(row.date)}</td>
           <td data-label="Amount"><strong>{money(row.amountPaise)}</strong>{view === 'links' && <small>{money(Math.max(0, row.amountPaise - row.paidPaise))} outstanding</small>}{['documents', 'cash'].includes(view) && row.side && <small className={'transaction-side ' + row.side}>{row.side === 'credit' ? 'Credit' : 'Debit'}</small>}</td>
-          <td data-label="Action">{view === 'links' && /^https:\/\//i.test(row.url || '') ? <><a href={row.url} target="_blank" rel="noopener noreferrer">Open link</a>
+          <td data-label="Action">{user.role === 'Admin' && row.noteId && <AdminDeleteButton type="notes" id={row.noteId} label={row.reference} compact onDeleted={reload} />}{user.role === 'Admin' && view === 'links' && <AdminDeleteButton type={row.type === 'order' ? 'orderLinks' : 'links'} id={row.id} label={row.reference} compact onDeleted={reload} />}{view === 'links' && /^https:\/\//i.test(row.url || '') ? <><a href={row.url} target="_blank" rel="noopener noreferrer">Open link</a>
             {row.warehouse === 'UNASSIGNED' && row.type === 'standalone' && user.role === 'Admin' && <button className="text-button" onClick={() => { setForm({ warehouse: 'SPB' }); setFormError(''); setDialog({ type: 'assign', row }); }}>Assign warehouse</button>}</>
             : row.noteId && !row.isReversal && !row.reversed ? <button className="text-button" onClick={() => openReverse(row)}>Reverse</button>
               : row.reversed ? <small>Reversed</small> : '—'}</td>

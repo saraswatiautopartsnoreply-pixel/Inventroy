@@ -1,3 +1,4 @@
+import { createAdminDeletionService } from '../services/admin-deletions.js';
 export function registerProductManagementRoutes(context) {
   const {
     Order,
@@ -83,30 +84,13 @@ export function registerProductManagementRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.delete('/api/products/:id', requireAuth, requireManager, async (request, response, next) => {
+  app.delete('/api/products/:id', requireAuth, context.requireAdmin, async (request, response, next) => {
     try {
-      let deleted;
-      if (context.dataSource === 'mongodb') {
-        if (!mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Product not found.' });
-        const product = await Product.findById(request.params.id).select('locations').lean();
-        if (!product) return response.status(404).json({ error: 'Product not found.' });
-        if (request.user.role !== 'Admin' && (product.locations || []).some((location) => location.warehouse !== request.user.warehouse && Number(location.qty || 0) !== 0)) return response.status(403).json({ error: 'Store managers cannot delete a product that has stock in another warehouse.' });
-        if ((product.locations || []).some((location) => Number(location.reserved || 0) > 0)) return response.status(409).json({ error: 'This product has units reserved for open orders. Complete or cancel those orders before deleting it.' });
-        if (await Order.exists({ 'items.productId': product._id, status: { $in: ['pending_approval', 'ready_to_pack', 'accepted', 'packing'] } })) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
-        deleted = await Product.findByIdAndDelete(request.params.id);
-      } else {
-        const index = context.demoProductStore.findIndex((product) => product.id === request.params.id);
-        if (index < 0) return response.status(404).json({ error: 'Product not found.' });
-        if (request.user.role !== 'Admin' && context.demoProductStore[index].locations.some((location) => location.warehouse !== request.user.warehouse && Number(location.qty || 0) !== 0)) return response.status(403).json({ error: 'Store managers cannot delete a product that has stock in another warehouse.' });
-        if (context.demoProductStore[index].locations.some((location) => Number(location.reserved || 0) > 0)) return response.status(409).json({ error: 'This product has units reserved for open orders. Complete or cancel those orders before deleting it.' });
-        if (context.demoOrders.some((order) => ['pending_approval', 'ready_to_pack', 'accepted', 'packing'].includes(order.status) && order.items.some((item) => item.sku === context.demoProductStore[index].sku))) return response.status(409).json({ error: 'This product is part of an open order. Complete or cancel that order before deleting it.' });
-        [deleted] = context.demoProductStore.splice(index, 1);
-      }
-      await invalidateSearchCache({ productMetadataChanged: true });
-      return response.json({ deleted: true, sku: deleted.sku });
+      if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'Deletion requires persistent MongoDB storage.' });
+      const result = await createAdminDeletionService(context).confirmDeleteRecord('products', request.params.id, request.body || {}, request.user);
+      return response.json(result);
     } catch (error) { return next(error); }
   });
-  
   app.post('/api/products/import', requireAuth, requireManager, async (request, response, next) => {
     try {
       const rows = request.body.products;

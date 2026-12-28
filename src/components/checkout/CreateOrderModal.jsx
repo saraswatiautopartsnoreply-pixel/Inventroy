@@ -45,12 +45,12 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
     if (hasInvalidComplimentary) { setError('Complimentary sale can only be selected for an item priced at zero.'); return; }
     setSaving(true);
     try {
-      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod, useAccount);
+      const buyerChoice = await confirmCreditBuyer(customer, paymentMethod === 'upi_link' ? 'credit' : paymentMethod, useAccount);
       if (!buyerChoice) return;
       await onSave({ warehouse, ...(salesRequest ? {} : { packerId }), customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}),
         items: items.map(({ lineId: _lineId, ...item }) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice || 0) })),
         discountAmount: Number(discountAmount), shippingAmount: Number(shippingAmount), paymentMethod,
-        ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: amountPaid === '' ? undefined : Number(amountPaid) });
+        ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: paymentMethod === 'upi_link' ? 0 : amountPaid === '' ? undefined : Number(amountPaid) });
     } catch (failure) { setError(failure.message); } finally { setSaving(false); }
   };
   return <><Modal title={salesRequest ? 'Build sale cart' : 'New sale / cart'} onClose={onClose} wide className="checkout-modal">
@@ -78,10 +78,11 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
       <section className="checkout-section">
         <h3>Payment</h3>
         <div className="checkout-details">
-          <label className="field"><span>Payment method</span><select value={paymentMethod} onChange={event => { setPaymentMethod(event.target.value); setAmountPaid(''); }}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="credit">Credit / pay later</option></select></label>
-          <label className="field"><span>Amount paid <small>{['credit', 'razorpay'].includes(paymentMethod) ? 'Blank = unpaid' : 'Blank = full'}</small></span><input type="number" min="0" step="0.01" value={amountPaid} onChange={event => setAmountPaid(event.target.value)} placeholder={['credit', 'razorpay'].includes(paymentMethod) ? '0' : fmt(total)} /></label>
+          <label className="field"><span>Payment method</span><select value={paymentMethod} onChange={event => { setPaymentMethod(event.target.value); setAmountPaid(''); }}><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="razorpay">Razorpay payment link</option><option value="upi_link">UPI payment link</option><option value="credit">Credit / pay later</option></select></label>
+          <label className="field"><span>Amount paid <small>{['credit', 'razorpay', 'upi_link'].includes(paymentMethod) ? 'Blank = unpaid' : 'Blank = full'}</small></span><input type="number" min="0" step="0.01" disabled={paymentMethod === 'upi_link'} value={amountPaid} onChange={event => setAmountPaid(event.target.value)} placeholder={['credit', 'razorpay', 'upi_link'].includes(paymentMethod) ? '0' : fmt(total)} /></label>
           {paymentMethod === 'credit' && <label className="field"><span>Due date · optional</span><input type="date" value={creditDueDate} onChange={event => setCreditDueDate(event.target.value)} /></label>}
         </div>
+        {paymentMethod === 'upi_link' && <p className="helper-text">Create the UPI link after saving the sale. Payment remains outstanding until bank verification.</p>}
         <details className="checkout-details-toggle">
           <summary>Discount &amp; shipping{Number(discountAmount) || Number(shippingAmount) ? ' · added' : ' · optional'}</summary>
           <div className="checkout-details">

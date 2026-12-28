@@ -1,0 +1,28 @@
+.deletion-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.deletion-filters .field { flex: 1 1 200px; }
+.deletion-list { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 14px; }
+.deletion-list article { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.deletion-list article:last-child { border-bottom: 0; }
+.deletion-list article div { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.deletion-list small { color: var(--muted); }
+.deletion-list > p { padding: 12px; }
+.admin-delete-form { display: grid; gap: 12px; padding: 18px 22px; }
+.admin-delete-form p { margin: 0; }
+.admin-delete-text { color: #b83b3b !important; display: inline-flex; align-items: center; gap: 5px; }
+.admin-delete-confirm { background: #b83b3b; color: white; border: 0; }
+
+.delete-preview { display: grid; gap: 16px; min-width: 0; }
+.delete-preview-heading { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.delete-preview-heading small, .delete-preview-facts dt, .delete-preview-table small { color: var(--muted); }
+.delete-preview-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin: 0; }
+.delete-preview-facts div { min-width: 0; }
+.delete-preview-facts dt { font-size: .82rem; }
+.delete-preview-facts dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.delete-preview h3 { font-size: 1rem; margin: 0 0 8px; }
+.delete-preview-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.delete-preview-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: .88rem; }
+.delete-preview-table th, .delete-preview-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.delete-preview-table tr:last-child td { border-bottom: 0; }
+.delete-preview-table small { display: block; }
+.delete-preview-warning { border-left: 3px solid #d28b28; padding: 8px 12px; }
+.admin-delete-form .modal-actions { flex-wrap: wrap; }

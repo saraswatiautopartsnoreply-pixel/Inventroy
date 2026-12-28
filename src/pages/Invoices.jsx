@@ -4,6 +4,7 @@ import { api } from '../services/api.js';
 import { fmt } from '../utils/app-constants.js';
 import { InvoiceModal } from '../components/billing/InvoiceModal.jsx';
 import { PurchaseInvoiceModal } from '../components/billing/PurchaseInvoiceModal.jsx';
+import { AdminDeleteButton } from '../components/admin/AdminDeleteButton.jsx';
 import './invoices.css';
 
 const warehouses = ['KG', 'SPB', 'BG', 'PB'];
@@ -55,7 +56,8 @@ export function InvoicesPage({ user }) {
         <div><strong>{item.reference || '—'}</strong><small>{item.secondary || (type === 'purchases' ? 'No supplier reference' : '')}</small></div>
         <div><strong>{item.party || 'Not recorded'}</strong><small>{item.warehouse} · {date(item.date)}</small></div>
         <div><strong>{fmt(item.total)}</strong><small className="invoice-status">{item.status}</small></div>
-        <button type="button" className="button button-quiet button-small" disabled={opening} onClick={() => open(item)}>View details</button>
+        <div className="payment-link-actions"><button type="button" className="button button-quiet button-small" disabled={opening} onClick={() => open(item)}>View details</button>
+          {user.role === 'Admin' && <AdminDeleteButton type={type} id={item.id} label={item.reference} onDeleted={() => { setSelected(null); reset(); setRevision(n => n + 1); }} />}</div>
       </article>)}</div>}
     {data && <footer className="audit-pagination"><span>{data.count} records · Page {data.page} of {data.pages}</span><div>
       <button className="button button-quiet button-small" disabled={page <= 1} onClick={() => { setData(null); setPage(n => n - 1); }}>Previous</button>

@@ -1,0 +1,27 @@
+.payment-method-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.payment-method-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.payment-method-tabs button[aria-selected="true"] {
+  color: var(--blue, #2563eb);
+  border-bottom-color: currentColor;
+}
+.payment-method-heading { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+@media (max-width: 480px) {
+  .payment-method-tabs button { padding: 10px 8px; font-size: 13px; }
+}

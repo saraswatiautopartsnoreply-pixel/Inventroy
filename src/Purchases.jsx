@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, PackagePlus } from 'lucide-react';
 import { PurchaseForm } from './components/purchase/PurchaseForm.jsx';
+import { AdminDeleteButton } from './components/admin/AdminDeleteButton.jsx';
 import './purchases.css';
 
 const labels = { pending: 'Awaiting confirmation', received: 'Received in store', direct_sent: 'Sent to customer', rejected: 'Rejected' };
@@ -109,6 +110,7 @@ function PurchaseRow({ entry, user, api, onChanged }) {
       {lines?.map(line => <p key={line.sku}><b>{line.brand} {line.sku}</b> · Bought {line.quantity} · {money(line.unitCost)} / unit cost{legacyCustomer && line.customerQuantity > 0 && ' · Buyer ' + line.customerQuantity + ' · ' + money(line.customerUnitPrice) + ' / buyer unit'}</p>)}
       {entry.notes && <p>{entry.notes}</p>}{entry.reviewedByName && <p>Reviewed by {entry.reviewedByName} {entry.rack && '· ' + entry.rack} {entry.reviewNote && '· ' + entry.reviewNote}</p>}</details>
     <PurchasePayments entry={entry} api={api} onChanged={onChanged} />
+    {user.role === 'Admin' && <AdminDeleteButton type="purchases" id={entry.id} label={entry.number} onDeleted={onChanged} />}
     {entry.status === 'pending' && ['Admin', 'Store Manager'].includes(user.role) && <div className="purchase-actions">
       <button className="button button-primary button-small" onClick={() => { setAction('confirm');
         setRecordPaid(Boolean(entry.supplierMethod && entry.supplierMethod !== 'credit' && entry.settlement.supplier.duePaise > 0));
