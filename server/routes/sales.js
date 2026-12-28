@@ -79,6 +79,35 @@ export function registerSalesRoutes(context) {
       return response.json({ items });
     } catch (error) { return next(error); }
   });
+
+  // Resolve missing categories on older invoices using the same order access scope as the order list.
+  app.get('/api/orders/:id/print-categories', requireAuth, async (request, response, next) => {
+    try {
+      const user = request.user;
+      const scope = user.role === 'Admin' ? {} : user.role === 'Sales Person' ? { createdById: user.id }
+        : user.role === 'Store Manager' ? { warehouse: user.warehouse }
+          : user.role === 'Packer' ? { assignedTo: user.id, warehouse: user.warehouse } : null;
+      if (!scope) return response.status(403).json({ error: 'Order access required.' });
+      let order;
+      if (context.dataSource === 'mongodb') {
+        if (!mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Order not found.' });
+        order = await Order.findOne({ _id: request.params.id, ...scope }).select('items').lean();
+      } else {
+        order = context.demoOrders.find(item => String(item.id) === request.params.id
+          && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
+      }
+      if (!order) return response.status(404).json({ error: 'Order not found.' });
+      const items = (order.items || []).filter(item => user.role !== 'Packer' || !order.items.some(i => i.approvalStatus) || item.approvalStatus === 'approved');
+      const missing = items.filter(item => !item.category).map(item => item.sku).filter(Boolean);
+      const products = !missing.length ? [] : context.dataSource === 'mongodb'
+        ? await Product.find({ sku: { $in: missing } }).select('sku brand category').lean()
+        : context.demoProductStore.filter(product => missing.includes(product.sku));
+      const bySku = new Map(products.map(product => [product.sku, product]));
+      response.set('Cache-Control', 'private, no-store');
+      return response.json({ items: items.map(item => ({ sku: item.sku, brand: item.brand || bySku.get(item.sku)?.brand || '',
+        category: item.category || bySku.get(item.sku)?.category || '' })) });
+    } catch (error) { return next(error); }
+  });
   
   app.get('/api/products/:id/sales-pricing', requireAuth, requireInquiry, async (request, response, next) => {
     try {
@@ -287,7 +316,7 @@ export function registerSalesRoutes(context) {
         const gstIncluded = Boolean(line.gstIncluded ?? line.priceIncludesGst ?? product.priceIncludesGst);
         if (line.updateCatalogPrice) updateCatalogPriceSkus.add(product.sku);
         const { lineTotal, taxableAmount } = lineGstAmounts(unitPrice * quantity, gstIncluded, gstRate);
-        orderItems.push({ productId: context.dataSource === 'mongodb' ? product._id : product.id, sku: product.sku, name: productLabel(product), brand: product.brand, unit: product.unit || 'PCS', quantity, unitPrice, lineTotal, taxableAmount, gstIncluded, gstRate, gstAmount: money(gstIncluded ? lineTotal - taxableAmount : taxableAmount * gstRate / 100), complimentarySale, updateCatalogPrice: Boolean(line.updateCatalogPrice && !salesRequest), approvalStatus: salesRequest ? 'pending' : '', allocations: [] });
+        orderItems.push({ productId: context.dataSource === 'mongodb' ? product._id : product.id, sku: product.sku, name: productLabel(product), brand: product.brand, category: product.category || '', unit: product.unit || 'PCS', quantity, unitPrice, lineTotal, taxableAmount, gstIncluded, gstRate, gstAmount: money(gstIncluded ? lineTotal - taxableAmount : taxableAmount * gstRate / 100), complimentarySale, updateCatalogPrice: Boolean(line.updateCatalogPrice && !salesRequest), approvalStatus: salesRequest ? 'pending' : '', allocations: [] });
       }
       const { subtotal, discountAmount, taxRate, taxAmount, total, lineTaxAmounts } = calculateGstTotals(orderItems, request.body.discountAmount, shippingAmount);
       orderItems.forEach((item, index) => { item.gstAmount = lineTaxAmounts[index]; });

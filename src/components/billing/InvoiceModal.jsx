@@ -1,11 +1,56 @@
-import { LedgerPaymentContext } from '../accounts/LedgerPaymentContext.jsx';
-import { Box, Printer } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { warehouses } from '../../data.js';
-import { fmt } from '../../utils/app-constants.js';
 import { Modal } from '../Modal.jsx';
-import { STATUS_LABELS } from '../../pages/Orders.jsx';
+import { InvoiceDocument } from './InvoiceDocument.jsx';
+import { api } from '../../services/api.js';
 
 export function InvoiceModal({ order, onClose, ledgerContext }) {
-  const invoiceItems = order.items.some((item) => item.approvalStatus) ? order.items.filter((item) => item.approvalStatus === 'approved') : order.items;
-  return <Modal title="Sales invoice" onClose={onClose} wide><div className="invoice-sheet"><LedgerPaymentContext entry={ledgerContext} /><header className="invoice-head"><div><div className="invoice-brand"><Box size={19} /> Saraswati Inventory System</div><span>Sales invoice</span></div><div className="invoice-number"><strong>{order.invoiceNumber}</strong><span>Order {order.orderNumber}</span><span>{new Date(order.createdAt).toLocaleDateString('en-IN')}</span></div></header><div className="invoice-parties"><div><small>BILL TO</small><strong>{order.customer.name}</strong>{order.customer.address && <span>{order.customer.address}</span>}{order.customer.phone && <span>{order.customer.phone}</span>}{order.customer.gstin && <span>GSTIN: {order.customer.gstin}</span>}</div><div><small>FULFILLED FROM</small><strong>{warehouses.find((location) => location.code === order.warehouse)?.name || order.warehouse}</strong><span>Order status: {STATUS_LABELS[order.status]}</span><span>Payment: {order.paymentStatus || 'unpaid'} via {order.paymentMethod?.replaceAll('_', ' ') || 'cash'}</span></div></div><table className="invoice-lines"><thead><tr><th>Part / SKU</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{invoiceItems.map((item) => <tr key={item.sku}><td><strong>{item.name}</strong><small>{item.brand} | {item.sku} | {item.gstRate != null ? (item.gstIncluded ? `GST ${item.gstRate}% included` : `GST added at ${item.gstRate}%`) : 'GST details unavailable'}</small></td><td>{item.quantity} {item.unit || 'PCS'}</td><td>{fmt(item.unitPrice)}</td><td>{fmt(item.lineTotal)}</td></tr>)}</tbody></table><div className="invoice-total"><span>Subtotal</span><b>{fmt(order.subtotal)}</b>{order.discountAmount > 0 && <><span>Discount</span><b>−{fmt(order.discountAmount)}</b></>}{order.shippingAmount > 0 && <><span>Shipping</span><b>{fmt(order.shippingAmount)}</b></>}<span>{order.taxRate ? `GST (${order.taxRate}%)` : `GST ${[...new Set(invoiceItems.map(item => item.gstRate).filter(rate => rate != null))].map(rate => rate + '%').join(' / ') || ''}`}</span><b>{fmt(order.taxAmount)}</b><strong>Invoice total</strong><strong>{fmt(order.total)}</strong><span>Amount paid</span><b>{fmt(order.amountPaid || 0)}</b><strong>Balance due</strong><strong>{fmt(order.balanceDue || 0)}</strong></div><div className="invoice-note">Thank you for your purchase. Keep this invoice for your records.</div></div><footer className="modal-actions invoice-actions"><span className="helper-text">Print or save this invoice as PDF.</span><button className="button button-quiet" onClick={onClose}>Close</button><button className="button button-primary" onClick={() => window.print()}><Printer size={15} /> Print invoice</button></footer></Modal>;
+  const [catalog, setCatalog] = useState(null);
+  useEffect(() => {
+    if (!order.id || !order.items.some(item => !item.category)) return;
+    const controller = new AbortController();
+    api('/orders/' + encodeURIComponent(order.id) + '/print-categories', { signal: controller.signal })
+      .then(result => setCatalog({ orderId: order.id, bySku: new Map(result.items.map(item => [item.sku, item])) }))
+      .catch(() => { /* The print options can retry if the catalog is unavailable. */ });
+    return () => controller.abort();
+  }, [order]);
+  const lines = order.items.some(item => item.approvalStatus)
+    ? order.items.filter(item => item.approvalStatus === 'approved') : order.items;
+  const customer = order.customer || {};
+  const bySku = catalog && catalog.orderId === order.id ? catalog.bySku : null;
+  const items = lines.map((item, index) => {
+    const brand = item.brand || bySku?.get(item.sku)?.brand || '';
+    const category = item.category || bySku?.get(item.sku)?.category || '';
+    return { ...item, brand, category, key: item.sku + '-' + index,
+      detail: [brand, category].filter(Boolean).join(' · ') };
+  });
+  const loadCompactItems = async () => {
+    if (bySku || items.every(item => item.category) || !order.id) return items;
+    const result = await api('/orders/' + encodeURIComponent(order.id) + '/print-categories');
+    const resolved = new Map(result.items.map(item => [item.sku, item]));
+    return items.map(item => ({ ...item, brand: item.brand || resolved.get(item.sku)?.brand || '',
+      category: item.category || resolved.get(item.sku)?.category || '' }));
+  };
+  const totals = [
+    { label: 'Taxable subtotal', value: order.subtotal },
+    ...(order.discountAmount > 0 ? [{ label: 'Discount', value: -order.discountAmount }] : []),
+    ...(order.shippingAmount > 0 ? [{ label: 'Shipping', value: order.shippingAmount }] : []),
+    { label: 'GST total', value: order.taxAmount }
+  ];
+  return <Modal title="Sales invoice" onClose={onClose} wide>
+    <InvoiceDocument title="Sales invoice" number={order.invoiceNumber} date={order.createdAt}
+      recipientLabel="Bill to" recipient={customer.name}
+      recipientDetails={[customer.address, customer.phone && 'Phone: ' + customer.phone,
+        customer.email, customer.gstin && 'GSTIN: ' + customer.gstin]}
+      metadata={[
+        { label: 'Order', value: order.orderNumber },
+        { label: 'Warehouse', value: warehouses.find(w => w.code === order.warehouse)?.name || order.warehouse },
+        { label: 'Payment', value: [order.paymentStatus || 'unpaid', order.paymentMethod?.replaceAll('_', ' ')].filter(Boolean).join(' · ') }
+      ]}
+      items={items} loadCompactItems={loadCompactItems}
+      totals={totals} grandLabel="Invoice total" grandTotal={order.total}
+      payment={[{ label: 'Amount paid', value: order.amountPaid || 0 },
+        { label: 'Balance due', value: order.balanceDue ?? Math.max(0, order.total - (order.amountPaid || 0)), emphasis: true }]}
+      ledgerContext={ledgerContext} onClose={onClose} />
+  </Modal>;
 }

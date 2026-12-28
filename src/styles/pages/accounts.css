@@ -44,6 +44,9 @@
 .account-document-link { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: transparent; color: var(--blue, #3478dd); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .account-document-link svg { flex: none; }
 .account-document-link:hover, .account-document-link:focus-visible { text-decoration: underline; }
+.account-table .account-reference-cell { white-space: normal; min-width: 120px; max-width: 240px; overflow-wrap: anywhere; }
+.account-reference-cell .account-document-link { display: flex; width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+.account-reference-cell > .button { display: block; margin-top: 5px; }
 .account-payment-hint { display: block; color: var(--muted); font-size: 11px; text-transform: capitalize; }
 .account-ledger-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .account-ledger-bottom small { color: var(--muted); font-size: 11px; }

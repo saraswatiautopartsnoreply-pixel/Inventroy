@@ -14,7 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { AccountsPage } from '/src/pages/Accounts.jsx';
 const parties = [{ id: 'a', name: 'Acme', type: 'both', active: true }, { id: 'b', name: 'Beta', type: 'customer', active: true }];
 const ledger = { openingPaise: 100, debitPaise: 1200, creditPaise: 300, closingPaise: 1000, pages: 1,
-  items: [{ id: 's', date: '2026-12-26T12:00:00Z', kind: 'Sales invoice', side: 'debit', amountPaise: 1200,
+  items: [{ id: 's', reference: 'INV-123', date: '2026-12-26T12:00:00Z', kind: 'Sales invoice', side: 'debit', amountPaise: 1200,
     balancePaise: 1300, warehouse: 'SPB', document: { type: 'sales', id: 's' } }] };
 const errors = [], requests = [];
 window.addEventListener('error', e => errors.push(e.message));
@@ -33,6 +33,8 @@ const wait = async fn => {
 try {
   await wait(() => document.querySelector('.account-document-link'));
   if (!document.body.innerText.includes('Acme') || !document.querySelector('.account-table tfoot')) throw Error('Missing ledger');
+  if (!document.querySelector('.account-table thead').textContent.includes('Invoice / transaction')
+    || !document.querySelector('.account-reference-cell').textContent.includes('INV-123')) throw Error('Missing invoice reference');
   document.querySelector('.account-document-link').click();
   await wait(() => document.querySelector('[role=dialog]'));
   if (!requests.some(p => p.includes('/invoices/sales/'))) throw Error('Missing invoice request');

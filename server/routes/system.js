@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { creditBalance, creditScope, paymentLinkAmount, verifiedLinkPayment } from '../services/credit-buyers.js';
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
 import { transactionScope, WAREHOUSES } from '../services/transactions.js';
+import { invoiceProfileInput } from '../services/invoice-profile.js';
 
 export function registerSystemRoutes(context) {
   const demoLinkLocks = new Set();
@@ -144,16 +145,19 @@ export function registerSystemRoutes(context) {
   app.patch('/api/settings', requireAuth, requireAdmin, async (request, response, next) => {
     try {
       if (typeof request.body.allowZeroStockSales !== 'boolean') return response.status(400).json({ error: 'Choose whether zero-stock sales are allowed.' });
+      const profile = request.body.invoiceProfile === undefined ? null : invoiceProfileInput(request.body.invoiceProfile);
+      if (profile?.error) return response.status(400).json({ error: profile.error });
+      const changes = { allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}) };
       let settings;
       if (context.dataSource === 'mongodb') {
         const saved = await SystemSetting.findOneAndUpdate(
           { key: 'global' },
-          { $set: { allowZeroStockSales: request.body.allowZeroStockSales } },
+          { $set: changes },
           { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
         ).lean();
-        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false };
+        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {} };
       } else {
-        context.demoSystemSettings = { ...context.demoSystemSettings, allowZeroStockSales: request.body.allowZeroStockSales };
+        context.demoSystemSettings = { ...context.demoSystemSettings, ...changes };
         settings = { ...context.demoSystemSettings };
       }
       return response.json({ settings });

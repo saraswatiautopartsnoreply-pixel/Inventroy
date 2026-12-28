@@ -188,19 +188,20 @@ export function AccountsPage({ user }) {
         : !ledger && !error ? <p role="status">Loading ledger…</p> : null}
       {selected && ledger && <>
         <div className="account-position"><span>{ledger.closingPaise > 0 ? 'Party owes us' : ledger.closingPaise < 0 ? 'We owe party' : 'Settled'}</span><strong>{money(ledger.closingPaise)}</strong><small>Balance as of {to}</small></div>
-        <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Date</th><th>Particulars</th><th>Warehouse</th><th>Debit</th><th>Credit</th><th>Balance</th>{admin && <th>Action</th>}</tr></thead>
+        <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Date</th><th>Particulars</th><th>Warehouse</th><th>Debit</th><th>Credit</th><th>Balance</th><th>Invoice / transaction</th></tr></thead>
           <tbody>
-            {ledger.openingPaise !== 0 && page === 1 && <tr className="account-opening"><td colSpan={5}>Opening balance</td><td>{balance(ledger.openingPaise)}</td>{admin && <td />}</tr>}
+            {ledger.openingPaise !== 0 && page === 1 && <tr className="account-opening"><td colSpan={5}>Opening balance</td><td>{balance(ledger.openingPaise)}</td><td /></tr>}
             {ledger.items.map(row => <tr key={row.id}><td>{dateLabel(row.date)}</td><td>
-              {row.document ? <button type="button" className="account-document-link" onClick={() => setDocumentRow(row)}
-                aria-label={'View ' + ledgerTypeLabel(row.kind) + ' details'}>{ledgerTypeLabel(row.kind)}<ArrowUpRight size={14} aria-hidden="true" /></button>
-                : <strong>{ledgerTypeLabel(row.kind)}</strong>}
+              <strong>{ledgerTypeLabel(row.kind)}</strong>
               {row.paymentUnrecorded && <small className="account-payment-hint">{row.paymentUnrecorded.replaceAll('_', ' ')} · balance unrecorded</small>}</td>
               <td>{row.warehouse}</td><td>{row.side === 'debit' ? money(row.amountPaise) : '—'}</td><td>{row.side === 'credit' ? money(row.amountPaise) : '—'}</td><td>{balance(row.balancePaise)}</td>
-              {admin && <td>{row.reversibleId && <button className="button button-quiet button-small" onClick={() => { setReverseId(row.reversibleId); setModal('reverse'); }}>Reverse</button>}</td>}</tr>)}
-            {!ledger.items.length && <tr><td colSpan={admin ? 7 : 6} className="account-no-rows">No postings in this period.</td></tr>}
+              <td className="account-reference-cell">{row.document ? <button type="button" className="account-document-link" onClick={() => setDocumentRow(row)}
+                aria-label={'View ' + ledgerTypeLabel(row.kind) + ' ' + (row.reference || row.document.id)}>{row.reference || row.document.id}<ArrowUpRight size={14} aria-hidden="true" /></button>
+                : row.reference || '—'}
+                {admin && row.reversibleId && <button className="button button-quiet button-small" onClick={() => { setReverseId(row.reversibleId); setModal('reverse'); }}>Reverse</button>}</td></tr>)}
+            {!ledger.items.length && <tr><td colSpan={7} className="account-no-rows">No postings in this period.</td></tr>}
           </tbody>
-          <tfoot><tr><th colSpan={3}>Totals / closing balance</th><td>{money(ledger.debitPaise)}</td><td>{money(ledger.creditPaise)}</td><td>{balance(ledger.closingPaise)}</td>{admin && <td />}</tr></tfoot>
+          <tfoot><tr><th colSpan={3}>Totals / closing balance</th><td>{money(ledger.debitPaise)}</td><td>{money(ledger.creditPaise)}</td><td>{balance(ledger.closingPaise)}</td><td /></tr></tfoot>
         </table></div>
         <div className="account-ledger-bottom"><small>Dr · Receivable &nbsp; Cr · Payable</small>
           {ledger.pages > 1 && <div className="account-pager"><button disabled={page <= 1} onClick={() => setPage(p => p - 1)} aria-label="Previous ledger page"><ChevronLeft size={16} /></button>{page} / {ledger.pages}<button disabled={page >= ledger.pages} onClick={() => setPage(p => p + 1)} aria-label="Next ledger page"><ChevronRight size={16} /></button></div>}</div>

@@ -5,6 +5,7 @@ const orderLineSchema = new mongoose.Schema({
   sku: { type: String, required: true },
   name: { type: String, required: true },
   brand: { type: String, default: '' },
+  category: { type: String, default: '' },
   unit: { type: String, trim: true, uppercase: true, maxlength: 20, default: 'PCS' },
   quantity: { type: Number, required: true, min: 1 },
   unitPrice: { type: Number, required: true, min: 0 },

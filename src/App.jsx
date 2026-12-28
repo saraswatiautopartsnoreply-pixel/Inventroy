@@ -21,6 +21,7 @@ import { Locations } from './pages/Locations.jsx';
 import { Team, TeamForm } from './pages/Team.jsx';
 import { ActivityPage } from './pages/Activity.jsx';
 import { SystemSettingsPage } from './pages/SystemSettings.jsx';
+import { InvoiceProfileContext } from './components/billing/InvoiceProfileContext.jsx';
 import { PackerAlerts } from './components/packing/PackerAlerts.jsx';
 import { PackingPhotosModal } from './components/packing/PackingPhotosModal.jsx';
 import { OrdersPage } from './pages/Orders.jsx';
@@ -604,7 +605,7 @@ function App() {
   const recentWebsiteOrderCount = orderCounts.website;
   const pageTitle = page;
 
-  return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+  return <InvoiceProfileContext.Provider value={systemSettings.invoiceProfile}><div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
       <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing', 'Inventory assistant'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (!['Transactions', 'Accounts'].includes(id) || ['Admin', 'Store Manager'].includes(currentUser.role)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (id !== 'System settings' || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
@@ -672,7 +673,7 @@ function App() {
     {teamDraft && <Modal title="Add team member" onClose={() => { setTeamDraft(null); setTeamError(''); }}><TeamForm user={teamDraft} error={teamError} onCancel={() => { setTeamDraft(null); setTeamError(''); }} onSave={addTeamMember} /></Modal>}
     {passkeyManagerOpen && <PasskeyManagerModal onClose={() => setPasskeyManagerOpen(false)} />}
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
-  </div>;
+  </div></InvoiceProfileContext.Provider>;
 }
 
 export default App;
