@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { isPublicPaymentPath, isPublicPaymentRequest, localWorkerTunnelHost, paymentBoundaryMiddleware, paymentHostNames } from '../../shared/public-payment-boundary.js';
+import { developmentTunnelBoundaryOptions, isPublicPaymentPath, isPublicPaymentRequest, localWorkerTunnelHost, paymentBoundaryMiddleware, paymentHostNames } from '../../shared/public-payment-boundary.js';
+
+test('new development quick tunnels open the worker app without hostname configuration', () => {
+  const env = { PUBLIC_PAYMENT_URL: 'https://pay.trycloudflare.com' };
+  const hosts = paymentHostNames(env);
+  const options = developmentTunnelBoundaryOptions(env, true);
+  assert.equal(isPublicPaymentRequest({ host: 'new-worker.trycloudflare.com', 'cf-connecting-ip': '1' }, hosts, options), false);
+  assert.equal(isPublicPaymentRequest({ host: 'pay.trycloudflare.com' }, hosts, options), true);
+  assert.equal(isPublicPaymentRequest({ host: 'new-worker.trycloudflare.com' }, hosts, developmentTunnelBoundaryOptions(env, false)), true);
+});
 
 test('only the configured development worker tunnel can open the inventory', () => {
   const env = { PUBLIC_PAYMENT_URL: 'https://pay.trycloudflare.com', LOCAL_WORKER_TUNNEL_HOST: 'worker.trycloudflare.com' };

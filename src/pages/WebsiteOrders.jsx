@@ -14,7 +14,7 @@ export function WebsiteOrdersPage({ orders, busy, connected, onImport, onAssign,
   const pending = processingOrders.filter((order) => order.status === 'ready_to_pack' && !order.assignedTo);
   const lines = pending.reduce((total, order) => total + order.items.reduce((sum, item) => sum + item.quantity, 0), 0);
   const value = pending.reduce((total, order) => total + order.total, 0);
-  return <>
+  return <div className="website-orders-page">
     <section className="page-heading"><div><h1>Website Orders</h1><p>Process incoming orders and follow up on cancellations from WooCommerce.</p></div><div className="website-import-actions"><button className="button button-primary" disabled={busy || !connected} onClick={() => onImport('processing')}><Activity size={15} /> {busy ? 'Importing...' : 'Import processing'}</button><button className="button button-quiet" disabled={busy || !connected} onClick={() => onImport('cancelled')}><MessageCircle size={15} /> {busy ? 'Importing...' : 'Import cancelled'}</button></div></section>
     <div className="summary-strip website-order-summary"><div><span>Processing to assign</span><strong>{pending.length}</strong></div><div><span>Items to pack</span><strong>{lines}</strong></div><div><span>Processing value</span><strong>{fmt(value)}</strong></div><div><span>Cancelled follow-ups</span><strong>{cancelledOrders.length}</strong></div></div>
     <section className="website-orders-panel"><header><div><h2>{filter === 'cancelled' ? 'Cancelled orders · customer follow-up' : filter === 'all' ? 'All website orders' : 'Processing orders · packing queue'}</h2><p>Imports only read WooCommerce. Contact links open WhatsApp with a message draft for your team to review.</p></div><span className="website-pending-count">{filter === 'cancelled' ? `${cancelledOrders.length} to contact` : `${pending.length} to assign`}</span></header>
@@ -22,7 +22,7 @@ export function WebsiteOrdersPage({ orders, busy, connected, onImport, onAssign,
       <div className="website-orders-table-wrap"><table className="website-orders-table"><thead><tr><th>Order</th><th>Customer</th><th>Products</th><th>Total</th><th>Received</th><th>Warehouse</th><th>Packer</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visibleOrders.map((order) => <WebsiteOrderRow key={order.id} order={order} busy={busy} onAssign={onAssign} onWhatsApp={onWhatsApp} />)}{!visibleOrders.length && <tr><td colSpan="9"><div className="empty-state"><ClipboardList size={24} /><strong>{filter === 'cancelled' ? 'No cancelled orders imported' : 'No website orders here yet'}</strong><span>{filter === 'cancelled' ? 'Import cancelled orders to give sales a list to follow up with.' : 'Import Processing orders from WooCommerce. They will appear here for warehouse and packer assignment.'}</span><button className="button button-primary" disabled={busy || !connected} onClick={() => onImport(filter === 'cancelled' ? 'cancelled' : 'processing')}>{filter === 'cancelled' ? 'Import cancelled orders' : 'Import processing orders'}</button></div></td></tr>}</tbody></table></div>
     </section>
     <div className="integration-note"><Shield size={16} /><p>Processing orders can be assigned to a warehouse packer. Cancelled orders stay out of the packing queue; sales can open WhatsApp and review a personalized follow-up before sending.</p></div>
-  </>;
+  </div>;
 }
 
 function WebsiteOrderRow({ order, busy, onAssign, onWhatsApp }) {

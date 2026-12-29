@@ -92,11 +92,12 @@ export function registerInventoryRoutes(context) {
   app.get('/api/products/summary', requireAuth, requireInquiry, async (_request, response, next) => {
     try {
       const version = await getProductCacheVersion();
-      const result = await cachedJson(`stockroom:catalog-summary:v1:${version}`, 30, async () => {
+      const result = await cachedJson(`stockroom:catalog-summary:v2:${version}`, 30, async () => {
         if (context.dataSource !== 'mongodb') {
           const products = context.demoProductStore.filter((product) => product.active !== false);
           const available = (product, warehouse) => (product.locations || []).filter((location) => !warehouse || location.warehouse === warehouse).reduce((sum, location) => sum + Number(location.qty || 0) - Number(location.reserved || 0), 0);
-          return { totalSkus: products.length, totalUnits: products.reduce((sum, product) => sum + available(product), 0), lowStock: products.filter((product) => available(product) <= Number(product.reorderPoint || 5)).length, warehouses: Object.fromEntries(['KG', 'SPB', 'BG', 'PB'].map((code) => [code, products.reduce((sum, product) => sum + available(product, code), 0)])) };
+          const codes = ['KG', 'SPB', 'BG', 'PB'];
+          return { totalSkus: products.length, totalUnits: products.reduce((sum, product) => sum + available(product), 0), lowStock: products.filter((product) => available(product) <= Number(product.reorderPoint ?? 5)).length, warehouses: Object.fromEntries(codes.map((code) => [code, products.reduce((sum, product) => sum + available(product, code), 0)])), warehouseLowStock: Object.fromEntries(codes.map((code) => [code, products.filter((product) => product.locations?.some((location) => location.warehouse === code) && available(product, code) <= Number(product.reorderPoint ?? 5)).length])) };
         }
         const [summary] = await Product.aggregate([
         { $match: { active: { $ne: false } } },
@@ -109,15 +110,38 @@ export function registerInventoryRoutes(context) {
           SPB: { $sum: { $cond: [{ $eq: ['$locations.warehouse', 'SPB'] }, '$locationAvailable', 0] } },
           BG: { $sum: { $cond: [{ $eq: ['$locations.warehouse', 'BG'] }, '$locationAvailable', 0] } },
           PB: { $sum: { $cond: [{ $eq: ['$locations.warehouse', 'PB'] }, '$locationAvailable', 0] } },
+          ...Object.fromEntries(['KG', 'SPB', 'BG', 'PB'].map(code => [code + 'Present', { $max: { $cond: [{ $eq: ['$locations.warehouse', code] }, 1, 0] } }])),
         } },
         { $group: {
           _id: null, totalSkus: { $sum: 1 }, totalUnits: { $sum: '$available' },
           lowStock: { $sum: { $cond: [{ $lte: ['$available', '$reorderPoint'] }, 1, 0] } },
           kgUnits: { $sum: '$KG' }, spbUnits: { $sum: '$SPB' }, bgUnits: { $sum: '$BG' }, pbUnits: { $sum: '$PB' },
+          ...Object.fromEntries(['KG', 'SPB', 'BG', 'PB'].map(code => [code + 'Low', { $sum: { $cond: [{ $and: [{ $eq: ['$' + code + 'Present', 1] }, { $lte: ['$' + code, '$reorderPoint'] }] }, 1, 0] } }])),
         } },
-        { $project: { _id: 0, totalSkus: 1, totalUnits: 1, lowStock: 1, warehouses: { KG: '$kgUnits', SPB: '$spbUnits', BG: '$bgUnits', PB: '$pbUnits' } } },
+        { $project: { _id: 0, totalSkus: 1, totalUnits: 1, lowStock: 1, warehouses: { KG: '$kgUnits', SPB: '$spbUnits', BG: '$bgUnits', PB: '$pbUnits' }, warehouseLowStock: { KG: '$KGLow', SPB: '$SPBLow', BG: '$BGLow', PB: '$PBLow' } } },
         ]);
-        return summary || { totalSkus: 0, totalUnits: 0, lowStock: 0, warehouses: { KG: 0, SPB: 0, BG: 0, PB: 0 } };
+        return summary || { totalSkus: 0, totalUnits: 0, lowStock: 0, warehouses: { KG: 0, SPB: 0, BG: 0, PB: 0 }, warehouseLowStock: { KG: 0, SPB: 0, BG: 0, PB: 0 } };
+      });
+      return response.json(result.value);
+    } catch (error) { return next(error); }
+  });
+
+  app.get('/api/products/overview-reorder', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const warehouse = String(request.query.warehouse || 'ALL').toUpperCase();
+      if (!['ALL', 'KG', 'SPB', 'BG', 'PB'].includes(warehouse)) return response.status(400).json({ error: 'Unknown warehouse.' });
+      const filters = { warehouse, category: 'ALL', carType: 'ALL' };
+      const version = await getProductCacheVersion();
+      const result = await cachedJson(`stockroom:overview-reorder:v1:${version}:${warehouse}`, 30, async () => {
+        if (context.dataSource !== 'mongodb') {
+          const items = context.demoProductStore.filter(product => product.active !== false &&
+            (demoMatchesInventoryFilters(product, { ...filters, stock: 'OUT' }) || demoMatchesInventoryFilters(product, { ...filters, stock: 'LOW' })))
+            .sort((a, b) => a.sku.localeCompare(b.sku)).slice(0, 4);
+          return { items };
+        }
+        const criteria = { active: { $ne: false }, $or: ['OUT', 'LOW'].map(stock => addInventoryFilters({}, { ...filters, stock })) };
+        const items = await Product.find(criteria).select('-__v -searchTerms').sort({ sku: 1, _id: 1 }).limit(4).lean();
+        return { items: items.map(normalizeProduct) };
       });
       return response.json(result.value);
     } catch (error) { return next(error); }

@@ -1,10 +1,10 @@
-import { localWorkerTunnelHost, paymentBoundaryMiddleware, paymentHostNames } from '../../shared/public-payment-boundary.js';
+import { developmentTunnelBoundaryOptions, paymentBoundaryMiddleware, paymentHostNames } from '../../shared/public-payment-boundary.js';
 
 export function configureHttpMiddleware(app, { express, helmet, cookieParser, rateLimit, ipKeyGenerator, createHash, sessionCookie }) {
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'https:'] } } }));
   const production = process.env.NODE_ENV === 'production';
-  app.use(paymentBoundaryMiddleware(paymentHostNames(process.env), { cloudflareAsPublic: !production, workerTunnelHost: localWorkerTunnelHost(process.env) }));
+  app.use(paymentBoundaryMiddleware(paymentHostNames(process.env), production ? { cloudflareAsPublic: false } : developmentTunnelBoundaryOptions(process.env, true)));
   app.use(express.json({ limit: '2mb', verify: (request, _response, buffer) => { request.rawBody = Buffer.from(buffer); } }));
   app.use(cookieParser());
   app.use('/api/', rateLimit({

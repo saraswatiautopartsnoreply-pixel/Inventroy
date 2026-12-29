@@ -9,11 +9,11 @@ export function createSettingsServices(dependencies, state, services) {
         { $setOnInsert: { allowZeroStockSales: true } },
         { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       ).lean();
-      return { allowZeroStockSales: settings.allowZeroStockSales !== false, invoiceProfile: settings.invoiceProfile || {}, upiPayment: settings.upiPayment || {}, paymentTunnelUrl: settings.paymentTunnelUrl || '' };
+      return { allowZeroStockSales: settings.allowZeroStockSales !== false, invoiceProfile: settings.invoiceProfile || {}, upiPayment: settings.upiPayment || {}, paymentTunnelUrl: settings.paymentTunnelUrl || '', useCurrentPaymentOrigin: settings.useCurrentPaymentOrigin };
     } catch (error) {
       if (error.code === 11000) {
         const settings = await SystemSetting.findOne({ key: 'global' }).lean();
-        if (settings) return { allowZeroStockSales: settings.allowZeroStockSales !== false, invoiceProfile: settings.invoiceProfile || {}, upiPayment: settings.upiPayment || {}, paymentTunnelUrl: settings.paymentTunnelUrl || '' };
+        if (settings) return { allowZeroStockSales: settings.allowZeroStockSales !== false, invoiceProfile: settings.invoiceProfile || {}, upiPayment: settings.upiPayment || {}, paymentTunnelUrl: settings.paymentTunnelUrl || '', useCurrentPaymentOrigin: settings.useCurrentPaymentOrigin };
       }
       throw error;
     }

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { upiPaymentUri, validUpiId } from '../../shared/upi-payment.js';
 import { demoUpiRequests } from '../services/upi-request-store.js';
 import { publicUpiOrigin } from '../../shared/payment-origin.js';
-import { resolvePaymentOrigin } from '../services/payment-share-origin.js';
+import { currentPaymentOrigin, resolvePaymentOrigin } from '../services/payment-share-origin.js';
 export { publicUpiOrigin } from '../../shared/payment-origin.js';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -84,7 +84,7 @@ export function registerPublicUpiRoutes(context) {
       const row = await lookup(token);
       if (!row) return res.status(404).type('text').send('Payment link not found.');
       const settings = context.loadSystemSettings ? await context.loadSystemSettings() : {};
-      const origin = await resolvePaymentOrigin(settings);
+      const origin = await resolvePaymentOrigin(settings, process.env, currentPaymentOrigin(req));
       const imageUrl = origin ? origin + upiSharePath(token) + '/qr.png' : '';
       const browserOrigin = origin || publicUpiOrigin('https://' + (req.get('host') || ''));
       res.vary('User-Agent');

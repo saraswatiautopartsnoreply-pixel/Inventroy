@@ -1,9 +1,17 @@
 import { open } from 'node:fs/promises';
 import { paymentTunnelOrigin, publicUpiOrigin, renderPaymentOrigin } from '../../shared/payment-origin.js';
 
-export async function resolvePaymentOrigin(settings = {}, env = process.env) {
+// Accept the public HTTPS hostnames used for Render and local Cloudflare testing.
+export function currentPaymentOrigin(request) {
+  const host = String(request?.get?.('host') || request?.headers?.host || '').toLowerCase();
+  if (!/^[a-z0-9-]+\.(?:trycloudflare\.com|onrender\.com)$/.test(host)) return '';
+  return 'https://' + host;
+}
+
+export async function resolvePaymentOrigin(settings = {}, env = process.env, currentOrigin = '') {
+  if (settings.useCurrentPaymentOrigin === true) return publicUpiOrigin(currentOrigin);
   const renderOrigin = renderPaymentOrigin(env);
-  if (renderOrigin) return renderOrigin;
+  if (renderOrigin && !(settings.useCurrentPaymentOrigin === false && settings.paymentTunnelUrl)) return renderOrigin;
   const worker = env.LOCAL_WORKER_TUNNEL_HOST || '';
   if (env.PAYMENT_TUNNEL_LOG_FILE) {
     let file;
@@ -22,12 +30,12 @@ export async function resolvePaymentOrigin(settings = {}, env = process.env) {
   return origin && new URL(origin).hostname !== String(worker).trim().toLowerCase() ? origin : '';
 }
 
-export async function checkPaymentShareOrigin(value, path, fetchPage = fetch, env = process.env) {
+export async function checkPaymentShareOrigin(value, path, fetchPage = fetch, env = process.env, { sharedOrigin = false } = {}) {
   const origin = publicUpiOrigin(value);
   if (!origin || !/^\/p\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})$/.test(path || '')) return '';
   try {
     // The shared Render service intentionally also serves the worker login.
-    if (origin !== renderPaymentOrigin(env)) {
+    if (!sharedOrigin && origin !== renderPaymentOrigin(env)) {
       const root = await fetchPage(origin, { redirect: 'error', signal: AbortSignal.timeout(6000) });
       if (root.status !== 404) return '';
     }

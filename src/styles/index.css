@@ -5,3 +5,8 @@
 @import '../modern.css';
 @import '../theme-colors.css';
 @import '../theme.css';
+@import '../pages/system-settings.css';
+@import '../pages/reports.css';
+@import '../pages/woocommerce-workspace.css';
+@import '../pages/overview.css';
+@import '../pages/invoices.css';

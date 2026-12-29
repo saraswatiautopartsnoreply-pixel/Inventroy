@@ -15,6 +15,12 @@ import { PurchasesPage } from '/src/Purchases.jsx';
 const product = { id: '1', sku: 'AB-123', brand: 'Bosch', name: 'Air filter', category: 'Filters',
   unit: 'PCS', oe: ['OE-123'], gstRate: 18, cost: 125 };
 let payload;
+window.fetch = async url => {
+  if (String(url).startsWith('/api/accounts?')) return new Response(JSON.stringify({
+    items: [{ id: 'supplier-1', name: 'Supplier A', code: 'ACC-1', type: 'supplier' }]
+  }), { headers: { 'content-type': 'application/json' } });
+  throw Error('Unexpected fetch ' + url);
+};
 const api = async (path, options) => {
   if (path.startsWith('/purchases?')) return { pages: 1, items: [{
     id: 'p1', number: 'PUR-1', warehouse: 'KG', status: 'received', delivery: 'store',
@@ -53,13 +59,15 @@ try {
   await wait(() => document.querySelector('[role=option]'));
   document.querySelector('[role=option]').click();
   await wait(() => [...document.querySelectorAll('input')].some(el => el.value === 'Air filter'));
-  const supplier = [...document.querySelectorAll('label')].find(el => el.textContent === 'Supplier').querySelector('input');
-  input(supplier, 'Supplier A');
-  await wait(() => supplier.value === 'Supplier A');
+  const supplier = document.querySelector('.party-picker input');
+  supplier.focus(); input(supplier, 'Supplier A');
+  await wait(() => document.querySelector('.party-picker-results button'));
+  document.querySelector('.party-picker-results button').click();
+  await wait(() => document.querySelector('.party-picker-selected'));
   document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await wait(() => payload);
   if (payload.delivery !== 'store' || payload.items[0].sku !== 'AB-123' || payload.items[0].unitCost !== '125'
-    || payload.customer || payload.items[0].customerQuantity || errors.length) throw Error('Invalid purchase: ' + JSON.stringify(payload) + errors.join());
+    || payload.supplierAccountId !== 'supplier-1' || payload.customer || payload.items[0].customerQuantity || errors.length) throw Error('Invalid purchase: ' + JSON.stringify(payload) + errors.join());
   document.getElementById('smoke').textContent = 'PURCHASE_SMOKE_PASS';
 } catch (error) { document.getElementById('smoke').textContent = 'PURCHASE_SMOKE_FAIL ' + error.message; }
 `;

@@ -60,9 +60,15 @@ export function createWooCommerceServices(dependencies, state, services) {
   }
   async function wooYmmRequest(path) {
     const { url } = await getWooConfig();
-    const response = await fetch(`${url}/wp-json/saraswati/v1/ymm/${path}`, { signal: AbortSignal.timeout(20_000), headers: { Accept: 'application/json' } });
+    let response;
+    try {
+      response = await fetch(`${url}/wp-json/saraswati/v1/ymm/${path}`, { signal: AbortSignal.timeout(20_000), headers: { Accept: 'application/json' } });
+    } catch {
+      throw Object.assign(new Error('The store vehicle connector could not be reached. Check the store connection and try again.'), { status: 502 });
+    }
     const result = await response.json().catch(() => null);
     if (!response.ok) throw Object.assign(new Error(response.status === 404 ? 'The YMM data connector is not installed on WordPress yet. Install wordpress/saraswati-ymm-rest.php, then try again.' : `WordPress YMM lookup returned ${response.status}: ${result?.message || 'Check the YMM data connector.'}`), { status: 502 });
+    if (!result || typeof result !== 'object') throw Object.assign(new Error('The store vehicle connector returned an invalid response.'), { status: 502 });
     return result;
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FileText, PackageCheck, Wallet } from 'lucide-react';
 
 const profileFields = { legalName: ['Legal / trading name', 160], address: ['Registered address', 500], gstin: ['GSTIN', 15],
   phone: ['Phone', 40], email: ['Email', 200], state: ['State', 80], stateCode: ['State code', 2] };
@@ -9,44 +10,56 @@ export function SystemSettingsPage({ settings, saving, onSave }) {
   const [profile, setProfile] = useState(() => profileValues(settings.invoiceProfile));
   const [upi, setUpi] = useState(() => ({ upiId: settings.upiPayment?.upiId || '', payeeName: settings.upiPayment?.payeeName || '' }));
   const [paymentTunnelUrl, setPaymentTunnelUrl] = useState(settings.paymentTunnelUrl || '');
+  const [useCurrentPaymentOrigin, setUseCurrentPaymentOrigin] = useState(settings.useCurrentPaymentOrigin ?? Boolean(settings.renderPaymentOrigin));
   const [error, setError] = useState('');
   useEffect(() => setAllowZeroStockSales(Boolean(settings.allowZeroStockSales)), [settings.allowZeroStockSales]);
   useEffect(() => setProfile(profileValues(settings.invoiceProfile)), [settings.invoiceProfile]);
   useEffect(() => setUpi({ upiId: settings.upiPayment?.upiId || '', payeeName: settings.upiPayment?.payeeName || '' }), [settings.upiPayment]);
   useEffect(() => setPaymentTunnelUrl(settings.paymentTunnelUrl || ''), [settings.paymentTunnelUrl]);
+  useEffect(() => setUseCurrentPaymentOrigin(settings.useCurrentPaymentOrigin ?? Boolean(settings.renderPaymentOrigin)), [settings.useCurrentPaymentOrigin, settings.renderPaymentOrigin]);
   const changed = allowZeroStockSales !== Boolean(settings.allowZeroStockSales)
     || JSON.stringify(profile) !== JSON.stringify(profileValues(settings.invoiceProfile))
     || upi.upiId !== (settings.upiPayment?.upiId || '') || upi.payeeName !== (settings.upiPayment?.payeeName || '')
-    || paymentTunnelUrl !== (settings.paymentTunnelUrl || '');
+    || paymentTunnelUrl !== (settings.paymentTunnelUrl || '')
+    || useCurrentPaymentOrigin !== (settings.useCurrentPaymentOrigin ?? Boolean(settings.renderPaymentOrigin));
   const save = async (event) => {
     event.preventDefault(); setError('');
-    try { await onSave({ allowZeroStockSales, invoiceProfile: profile, upiPayment: upi, ...(settings.renderPaymentOrigin ? {} : { paymentTunnelUrl }) }); }
+    try { await onSave({ allowZeroStockSales, invoiceProfile: profile, upiPayment: upi, useCurrentPaymentOrigin, ...(useCurrentPaymentOrigin ? {} : { paymentTunnelUrl }) }); }
     catch (failure) { setError(failure.message); }
   };
+  const reset = () => {
+    setAllowZeroStockSales(Boolean(settings.allowZeroStockSales));
+    setProfile(profileValues(settings.invoiceProfile));
+    setUpi({ upiId: settings.upiPayment?.upiId || '', payeeName: settings.upiPayment?.payeeName || '' });
+    setPaymentTunnelUrl(settings.paymentTunnelUrl || '');
+    setUseCurrentPaymentOrigin(settings.useCurrentPaymentOrigin ?? Boolean(settings.renderPaymentOrigin));
+    setError('');
+  };
   return <>
-    <section className="page-heading"><div><h1>System settings</h1><p>Control shared inventory and sales rules for every warehouse.</p></div></section>
-    <form className="system-settings-page" onSubmit={save}>
-      <section className="settings-section"><header><div><h2>Sales and stock</h2><p>Rules applied to new orders across the system.</p></div></header>
-        <label className="system-setting-row"><span className="system-setting-copy"><strong>Allow selling products with zero stock</strong><small>When enabled, staff can sell more than the available quantity. The shortage is recorded as negative backorder stock at the selected warehouse and restored if the order is cancelled.</small><em className={`setting-status ${allowZeroStockSales ? 'setting-enabled' : 'setting-disabled'}`}>{allowZeroStockSales ? 'Enabled' : 'Disabled'}</em></span><input className="system-setting-checkbox" type="checkbox" checked={allowZeroStockSales} onChange={(event) => setAllowZeroStockSales(event.target.checked)} aria-label="Allow selling products with zero stock" /></label>
+    <section className="page-heading settings-heading"><div><h1>System settings</h1><p>Manage inventory rules, payment links and invoice details.</p></div></section>
+    <form className="settings-workspace" onSubmit={save}>
+      <section className="config-section"><header><span className="config-icon"><PackageCheck size={19} /></span><div><h2>Sales and stock</h2><p>Order rules across warehouses</p></div></header>
+        <div className="config-content"><label className="config-toggle"><span><strong>Allow zero-stock sales</strong><small>Record shortages as backorders at the selected warehouse.</small></span><input type="checkbox" checked={allowZeroStockSales} onChange={event => setAllowZeroStockSales(event.target.checked)} /></label></div>
       </section>
-      <section className="settings-section"><header><div><h2>Direct UPI payments</h2><p>Set the receiving UPI ID for payment requests and QR codes.</p></div></header>
-        <div className="invoice-profile-fields">
-          <label className="field"><span>Business UPI ID</span><input value={upi.upiId} maxLength={320} placeholder="business@bank" onChange={e => setUpi(old => ({ ...old, upiId: e.target.value }))} /></label>
-          <label className="field"><span>Payee name</span><input value={upi.payeeName} maxLength={100} placeholder="Business name" onChange={e => setUpi(old => ({ ...old, payeeName: e.target.value }))} /></label>
-          {settings.renderPaymentOrigin ? <div className="field"><span>Payment link address</span><strong>{settings.renderPaymentOrigin}</strong>
-            <small>Payment links use this Render address automatically. The inventory login is also available here.</small></div> :
-            <label className="field"><span>Payment-only Cloudflare tunnel address</span><input value={paymentTunnelUrl} maxLength={200} placeholder="https://your-payment-tunnel.trycloudflare.com" onChange={e => setPaymentTunnelUrl(e.target.value)} />
-              <small>Use a second tunnel pointing to port 4000. Leave blank to use the server configuration.</small></label>}
+      <section className="config-section"><header><span className="config-icon"><Wallet size={19} /></span><div><h2>Direct UPI payments</h2><p>Payment requests and QR codes</p></div></header>
+        <div className="config-content config-fields">
+          <label className="config-field"><span>Business UPI ID</span><input value={upi.upiId} maxLength={320} placeholder="business@bank" onChange={e => setUpi(old => ({ ...old, upiId: e.target.value }))} /></label>
+          <label className="config-field"><span>Payee name</span><input value={upi.payeeName} maxLength={100} placeholder="Business name" onChange={e => setUpi(old => ({ ...old, payeeName: e.target.value }))} /></label>
+          <label className="config-toggle config-wide"><span><strong>Use current app URL</strong><small>Generate links using the public address used to open the app.</small></span>
+            <input type="checkbox" checked={useCurrentPaymentOrigin} onChange={e => setUseCurrentPaymentOrigin(e.target.checked)} /></label>
+          {useCurrentPaymentOrigin ? <div className="config-address config-wide"><span>Current app address</span><strong>{window.location.origin}</strong></div> :
+            <label className="config-field config-wide"><span>Manual payment tunnel address</span><input value={paymentTunnelUrl} maxLength={200} placeholder="https://your-payment-tunnel.trycloudflare.com" onChange={e => setPaymentTunnelUrl(e.target.value)} />
+              <small>Enter a separate Cloudflare payment address or leave blank for the server configuration.</small></label>}
         </div>
       </section>
-      <section className="settings-section"><header><div><h2>Invoice business details</h2><p>Shown on printed sales invoices. Enter your actual registered details.</p></div></header>
-        <div className="invoice-profile-fields">{Object.entries(profileFields).map(([key, [label, max]]) => <label className="field" key={key}><span>{label}</span>
+      <section className="config-section"><header><span className="config-icon"><FileText size={19} /></span><div><h2>Invoice business details</h2><p>Printed on sales invoices</p></div></header>
+        <div className="config-content config-fields">{Object.entries(profileFields).map(([key, [label, max]]) => <label className={`config-field ${key === 'address' ? 'config-wide' : ''}`} key={key}><span>{label}</span>
           <input value={profile[key]} maxLength={max} type={key === 'email' ? 'email' : 'text'}
             onChange={e => setProfile(old => ({ ...old, [key]: key === 'gstin' ? e.target.value.toUpperCase() : e.target.value }))} /></label>)}</div>
       </section>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="settings-save-row"><span>These settings apply across the system.</span><button className="button button-primary" disabled={saving || !changed}>{saving ? 'Saving settings…' : 'Save settings'}</button></footer>
+      <footer className="config-footer"><span role="status">{changed ? 'Unsaved changes' : 'Settings up to date'}</span><div><button type="button" className="button button-quiet" disabled={saving || !changed} onClick={reset}>Discard changes</button><button className="button button-primary" disabled={saving || !changed}>{saving ? 'Saving…' : 'Save settings'}</button></div></footer>
     </form>
-    <div className="integration-note"><p>WooCommerce and Razorpay credentials are configured on the server in its ignored <code>.env</code> file. Set the <code>WOOCOMMERCE_*</code> and <code>RAZORPAY_*</code> variables there, then restart the server. Credentials are not stored in MongoDB.</p></div>
+    <details className="config-help"><summary>Integration credentials</summary><p>WooCommerce and Razorpay credentials are configured on the server in its ignored <code>.env</code> file. Set the <code>WOOCOMMERCE_*</code> and <code>RAZORPAY_*</code> variables there, then restart the server.</p></details>
   </>;
 }

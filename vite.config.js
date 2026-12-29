@@ -1,10 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import 'dotenv/config'
-import { isPublicPaymentRequest, localWorkerTunnelHost, paymentBoundaryMiddleware, paymentHostNames } from './shared/public-payment-boundary.js'
+import { developmentTunnelBoundaryOptions, isPublicPaymentRequest, paymentBoundaryMiddleware, paymentHostNames } from './shared/public-payment-boundary.js'
 
 const paymentHosts = paymentHostNames(process.env)
-const boundaryOptions = { workerTunnelHost: localWorkerTunnelHost(process.env) }
 const apiProxy = {
   target: 'http://127.0.0.1:4000',
   configure(proxy) {
@@ -13,7 +12,7 @@ const apiProxy = {
     })
   },
 }
-function publicPaymentBoundary() {
+function publicPaymentBoundary(boundaryOptions) {
   const attach = server => {
     server.middlewares.use(paymentBoundaryMiddleware(paymentHosts, boundaryOptions))
     server.httpServer?.prependListener('upgrade', (request, socket) => {
@@ -24,11 +23,11 @@ function publicPaymentBoundary() {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [publicPaymentBoundary(), react()],
+export default defineConfig(({ command, isPreview }) => ({
+  plugins: [publicPaymentBoundary(developmentTunnelBoundaryOptions(process.env, command === 'serve' && !isPreview && process.env.NODE_ENV !== 'production')), react()],
   server: {
     host: '0.0.0.0',
     allowedHosts: ['.trycloudflare.com', ...paymentHosts],
     proxy: { '/api': apiProxy, '/p/': apiProxy },
   },
-})
+}))

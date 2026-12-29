@@ -6,7 +6,7 @@ import { upiPaymentUri, validUpiId } from '../../shared/upi-payment.js';
 import { WAREHOUSES } from '../services/transactions.js';
 import { demoUpiRequests } from '../services/upi-request-store.js';
 import { upiSharePath } from './public-upi.js';
-import { checkPaymentShareOrigin, resolvePaymentOrigin } from '../services/payment-share-origin.js';
+import { checkPaymentShareOrigin, currentPaymentOrigin, resolvePaymentOrigin } from '../services/payment-share-origin.js';
 
 export function registerUpiRequestRoutes(context) {
   const { app, requireAuth, requireInquiry, Order, mongoose, loadSystemSettings } = context;
@@ -62,9 +62,10 @@ export function registerUpiRequestRoutes(context) {
       if (!row) return res.status(404).json({ error: 'Payment request not found.' });
       res.set('Cache-Control', 'private, no-store');
       const settings = await loadSystemSettings();
-      const shareOrigin = await checkPaymentShareOrigin(await resolvePaymentOrigin(settings), upiSharePath(row.shareToken));
+      const origin = await resolvePaymentOrigin(settings, process.env, currentPaymentOrigin(req));
+      const shareOrigin = await checkPaymentShareOrigin(origin, upiSharePath(row.shareToken), fetch, process.env, { sharedOrigin: settings.useCurrentPaymentOrigin === true });
       return res.json({ request: { ...view(row), shareOrigin }, ...(shareOrigin ? {} : {
-        shareWarning: 'The public payment address is unavailable. Use the UPI link or QR, or configure a working payment-only HTTPS address.'
+        shareWarning: 'The public payment address is unavailable. Use the UPI link or QR, or open the app through its public HTTPS address.'
       }) });
     } catch (error) { return next(error); }
   });

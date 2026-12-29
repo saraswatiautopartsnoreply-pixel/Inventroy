@@ -153,10 +153,12 @@ export function registerSystemRoutes(context) {
       if (profile?.error) return response.status(400).json({ error: profile.error });
       const upi = request.body.upiPayment === undefined ? null : upiSettingsInput(request.body.upiPayment);
       if (upi?.error) return response.status(400).json({ error: upi.error });
-      const tunnelInput = renderPaymentOrigin(process.env) || request.body.paymentTunnelUrl === undefined ? undefined : String(request.body.paymentTunnelUrl || '').trim();
+      if (request.body.useCurrentPaymentOrigin !== undefined && typeof request.body.useCurrentPaymentOrigin !== 'boolean') return response.status(400).json({ error: 'Choose whether to use the current app address.' });
+      const tunnelInput = request.body.paymentTunnelUrl === undefined ? undefined : String(request.body.paymentTunnelUrl || '').trim();
       const tunnel = tunnelInput ? paymentTunnelOrigin(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) : '';
       if (tunnelInput && !tunnel) return response.status(400).json({ error: paymentTunnelInputError(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) });
       const changes = { allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}), ...(upi ? { upiPayment: upi.value } : {}),
+        ...(request.body.useCurrentPaymentOrigin !== undefined ? { useCurrentPaymentOrigin: request.body.useCurrentPaymentOrigin } : {}),
         ...(tunnelInput !== undefined ? { paymentTunnelUrl: tunnel } : {}) };
       let settings;
       if (context.dataSource === 'mongodb') {
@@ -165,7 +167,7 @@ export function registerSystemRoutes(context) {
           { $set: changes },
           { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
         ).lean();
-        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {}, upiPayment: saved.upiPayment || {}, paymentTunnelUrl: saved.paymentTunnelUrl || '' };
+        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {}, upiPayment: saved.upiPayment || {}, paymentTunnelUrl: saved.paymentTunnelUrl || '', useCurrentPaymentOrigin: saved.useCurrentPaymentOrigin };
       } else {
         context.demoSystemSettings = { ...context.demoSystemSettings, ...changes };
         settings = { ...context.demoSystemSettings };

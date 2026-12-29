@@ -1,0 +1,120 @@
+.settings-heading { margin-bottom: 20px; }
+.settings-workspace, .config-help {
+  --config-surface: #fff;
+  --config-soft: #f5f7fa;
+  --config-border: #dbe2eb;
+  --config-text: #192a3d;
+  --config-muted: #607188;
+  --config-accent: #245fba;
+  --config-tint: #eaf1fc;
+  color: var(--config-text);
+  max-width: 1160px;
+}
+html[data-theme="dark"] .settings-workspace, html[data-theme="dark"] .config-help {
+  --config-surface: #202b38;
+  --config-soft: #263342;
+  --config-border: #35465a;
+  --config-text: #e4ebf4;
+  --config-muted: #aab9cb;
+  --config-accent: #74a9ff;
+  --config-tint: #293e59;
+}
+.settings-workspace { display: grid; gap: 12px; container-type: inline-size; }
+.settings-workspace .config-section {
+  display: grid;
+  grid-template-columns: minmax(190px, 24%) minmax(0, 1fr);
+  border: 1px solid var(--config-border);
+  border-radius: 12px;
+  background: var(--config-surface);
+  overflow: hidden;
+}
+.config-section > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 18px;
+  border-right: 1px solid var(--config-border);
+  background: var(--config-soft);
+}
+.config-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 9px;
+  background: var(--config-tint);
+  color: var(--config-accent);
+}
+.config-section h2 { margin: 1px 0 4px; color: var(--config-text); font-size: 15px; font-weight: 700; line-height: 1.3; }
+.config-section header p { margin: 0; color: var(--config-muted); font-size: 12px; line-height: 1.45; }
+.config-content { min-width: 0; padding: 18px 20px; }
+.config-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-content: start; }
+.config-wide { grid-column: 1 / -1; }
+.config-field { display: grid; min-width: 0; gap: 6px; align-content: start; }
+.config-field > span, .config-address > span { color: var(--config-muted); font-size: 12px; font-weight: 650; }
+.settings-workspace .config-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--config-border);
+  border-radius: 7px;
+  background: var(--config-surface);
+  color: var(--config-text);
+  font: inherit;
+  font-size: 13px;
+}
+.settings-workspace .config-field input:focus-visible, .config-toggle input:focus-visible {
+  outline: 2px solid var(--config-accent);
+  outline-offset: 2px;
+}
+.config-field small, .config-toggle small { color: var(--config-muted); font-size: 12px; line-height: 1.45; }
+.config-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.config-fields .config-toggle { padding: 12px 0; border-top: 1px solid var(--config-border); }
+.config-toggle > span { display: grid; gap: 3px; min-width: 0; }
+.config-toggle strong { color: var(--config-text); font-size: 14px; font-weight: 650; }
+.settings-workspace .config-toggle input {
+  appearance: none;
+  position: relative;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--config-border);
+  border-radius: 20px;
+  background: #8895a5;
+  cursor: pointer;
+}
+.config-toggle input::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: 2px;
+  left: 2px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s ease;
+}
+.settings-workspace .config-toggle input:checked { background: #2766c4; border-color: #2766c4; }
+.config-toggle input:checked::after { transform: translateX(16px); }
+.config-address { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--config-border); border-radius: 7px; background: var(--config-soft); }
+.config-address strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.config-footer, .config-footer > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.config-footer { padding: 4px 0; color: var(--config-muted); font-size: 12px; flex-wrap: wrap; }
+.config-help { margin-top: 12px; font-size: 12px; color: var(--config-muted); }
+.config-help summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.config-help p { margin: 8px 0 0; line-height: 1.5; }
+@container (max-width: 760px) {
+  .settings-workspace .config-section { grid-template-columns: minmax(0, 1fr); }
+  .config-section > header { border-right: 0; border-bottom: 1px solid var(--config-border); padding: 13px 16px; }
+  .config-content { padding: 15px 16px; }
+}
+@container (max-width: 460px) {
+  .config-fields { grid-template-columns: minmax(0, 1fr); }
+  .config-wide { grid-column: auto; }
+  .config-footer > div { width: 100%; justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .config-toggle input::after { transition: none; } }

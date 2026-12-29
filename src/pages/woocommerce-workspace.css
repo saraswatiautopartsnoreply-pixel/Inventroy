@@ -1,0 +1,108 @@
+.woo-workspace, .website-orders-page, .car-check-page {
+  --woo-surface: #fff;
+  --woo-soft: #f5f7fa;
+  --woo-border: #dbe2eb;
+  --woo-text: #192a3d;
+  --woo-muted: #607188;
+  --woo-accent: #245fba;
+  --woo-tint: #eaf1fc;
+  --woo-good: #197348;
+  --woo-good-bg: #e7f4ed;
+  max-width: 1160px;
+  color: var(--woo-text);
+  container-type: inline-size;
+}
+html[data-theme="dark"] :is(.woo-workspace, .website-orders-page, .car-check-page) {
+  --woo-surface: #202b38;
+  --woo-soft: #263342;
+  --woo-border: #35465a;
+  --woo-text: #e4ebf4;
+  --woo-muted: #aab9cb;
+  --woo-accent: #74a9ff;
+  --woo-tint: #293e59;
+  --woo-good: #8cdbad;
+  --woo-good-bg: #264438;
+}
+:is(.woo-workspace, .website-orders-page, .car-check-page) > .page-heading { margin-bottom: 18px; }
+.woo-connection, .woo-actions-panel, .woo-catalog, .website-orders-page .website-orders-panel,
+.car-check-page .car-check-panel { border: 1px solid var(--woo-border); border-radius: 12px; background: var(--woo-surface); overflow: hidden; }
+.woo-connection { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 12px; }
+.woo-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 8px; background: var(--woo-tint); color: var(--woo-accent); }
+.woo-connection h2, .woo-actions-panel h2, .woo-catalog h2, .woo-operation-list h3 { margin: 0; color: var(--woo-text); font-size: 15px; font-weight: 700; }
+.woo-connection p, .woo-actions-panel header p, .woo-catalog header p, .woo-operation-list p { margin: 3px 0 0; color: var(--woo-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.woo-state, .woo-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 20px; background: var(--woo-soft); color: var(--woo-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.woo-state { margin-left: auto; }
+.woo-state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.woo-state-ok, .woo-badge-ok { background: var(--woo-good-bg); color: var(--woo-good); }
+.woo-connection .woo-connection-error { flex-basis: 100%; color: #b54b3c; }
+.woo-actions-panel { margin-bottom: 12px; }
+.woo-actions-panel > header, .woo-catalog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.woo-operation-list article { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--woo-border); }
+.woo-operation-list article > div { flex: 1; min-width: 0; }
+.woo-operation-list h3 { font-size: 13px; }
+.woo-operation-list .button, .woo-catalog > header .button { white-space: nowrap; }
+.woo-catalog > header { border-bottom: 1px solid var(--woo-border); }
+.woo-search { display: flex; align-items: center; gap: 8px; margin: 12px 16px; color: var(--woo-muted); }
+.woo-search input, .website-orders-page .website-assign-select, .car-check-page .car-check-fields select {
+  box-sizing: border-box; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--woo-border); border-radius: 7px; background: var(--woo-surface); color: var(--woo-text); font-size: 12px;
+}
+.woo-search input { width: min(100%, 360px); }
+.woo-catalog-scroll, .website-orders-table-wrap { overflow-x: auto; }
+.woo-catalog-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.woo-catalog-table th, .website-orders-page .website-orders-table th { height: auto; padding: 9px 12px; background: var(--woo-soft); color: var(--woo-muted); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.woo-catalog-table td, .website-orders-page .website-orders-table td { padding: 8px 12px; border-top: 1px solid var(--woo-border); color: var(--woo-text); vertical-align: middle; font-size: 12px; }
+.woo-product-identity { display: flex; align-items: center; gap: 10px; min-width: 175px; }
+.woo-product-identity > div { min-width: 0; }
+.woo-product-identity strong, .woo-price { color: var(--woo-text); font-weight: 650; }
+.woo-product-identity small, .woo-price small, .woo-catalog-table td > small { display: block; margin-top: 3px; color: var(--woo-muted); font-size: 11px; }
+.woo-thumb { display: grid; place-items: center; flex: 0 0 38px; height: 36px; overflow: hidden; border: 1px solid var(--woo-border); border-radius: 6px; background: var(--woo-soft); color: var(--woo-muted); }
+.woo-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.woo-fitment-lines { display: grid; gap: 2px; color: var(--woo-muted); font-size: 11px; }
+.woo-store-link { display: inline-flex; align-items: center; gap: 3px; color: var(--woo-accent); font-size: 12px; font-weight: 600; text-decoration: none; }
+.woo-store-link:hover { text-decoration: underline; }
+.woo-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--woo-border); color: var(--woo-muted); font-size: 12px; }
+.woo-pagination > div, .website-orders-page .website-order-row-actions { display: flex; gap: 6px; }
+.woo-note { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--woo-soft); color: var(--woo-muted); font-size: 12px; }
+.woo-note svg { flex: none; color: var(--woo-accent); }
+.woo-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.website-orders-page .website-order-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; border: 0; background: transparent; }
+.website-orders-page .website-order-summary > div { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--woo-border); border-radius: 10px; background: var(--woo-surface); }
+.website-orders-page .website-order-summary span { color: var(--woo-muted); font-size: 12px; }
+.website-orders-page .website-order-summary strong { color: var(--woo-text); font-family: inherit; line-height: 1.2; font-size: 21px; font-weight: 700; }
+.website-orders-page .website-orders-panel > header { padding: 14px 16px; border-color: var(--woo-border); }
+.website-orders-page .website-orders-panel h2 { color: var(--woo-text); font-size: 15px; }
+.website-orders-page .website-orders-panel header p { color: var(--woo-muted); font-size: 12px; }
+.website-orders-page .website-pending-count { background: var(--woo-tint); color: var(--woo-accent); }
+.website-orders-page .website-order-tabs { padding: 5px 14px; border-color: var(--woo-border); }
+.website-orders-page .website-orders-table { min-width: 900px; }
+.website-orders-page .website-orders-table td small, .website-orders-page .website-order-item small { color: var(--woo-muted); }
+.website-orders-page .website-order-row-actions { flex-wrap: wrap; }
+.car-check-page .car-check-panel { padding: 18px; box-shadow: none; }
+.car-check-page .car-check-title { gap: 11px; margin-bottom: 18px; }
+.car-check-page .car-check-title > span { width: 36px; height: 36px; flex: none; border-radius: 9px; background: var(--woo-tint); color: var(--woo-accent); }
+.car-check-page .car-check-title small { color: var(--woo-muted); font-size: 10px; letter-spacing: .7px; }
+.car-check-page .car-check-title h2 { margin: 2px 0; color: var(--woo-text); font-family: inherit; line-height: 1.3; font-size: 17px; font-weight: 700; }
+.car-check-page .car-check-title p, .car-check-page .car-check-foot { color: var(--woo-muted); }
+.car-check-page .car-check-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .7fr) auto; gap: 10px; }
+.car-check-page .car-check-fields .field { min-width: 0; }
+.car-check-page .car-check-submit { height: 36px; }
+.car-check-page .car-check-error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.car-check-page .car-check-results { margin-top: 14px; }
+.car-check-page .car-part-grid { gap: 10px; }
+.car-check-page .car-part-card { padding: 10px; border-color: var(--woo-border); border-radius: 10px; background: var(--woo-surface); }
+.car-check-page .car-part-image { height: 120px; margin-bottom: 8px; background: var(--woo-soft); }
+.car-check-page .car-part-card h3, .car-check-page .car-part-price { color: var(--woo-text); }
+.car-check-page .car-part-card > small, .car-check-page .car-check-results header p { color: var(--woo-muted); }
+@container (max-width: 760px) {
+  .website-orders-page .website-order-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .car-check-page .car-check-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .woo-catalog-table { min-width: 640px; }
+  .car-check-page .car-part-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 460px) {
+  .woo-operation-list article { flex-wrap: wrap; }
+  .woo-operation-list article .button { margin-left: 46px; }
+  .woo-catalog > header, .website-orders-page .website-orders-panel > header { align-items: flex-start; flex-direction: column; }
+  .car-check-page .car-check-fields { grid-template-columns: minmax(0, 1fr); }
+  .woo-pagination { flex-wrap: wrap; }
+}

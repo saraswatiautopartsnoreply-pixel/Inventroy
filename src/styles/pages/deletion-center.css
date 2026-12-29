@@ -26,3 +26,100 @@
 .delete-preview-table small { display: block; }
 .delete-preview-warning { border-left: 3px solid #d28b28; padding: 8px 12px; }
 .admin-delete-form .modal-actions { flex-wrap: wrap; }
+
+.deletion-center {
+  --dc-surface: #fff;
+  --dc-soft: #f5f7fa;
+  --dc-border: #dbe2eb;
+  --dc-text: #192a3d;
+  --dc-muted: #607188;
+  --dc-accent: #245fba;
+  --dc-tint: #eaf1fc;
+  max-width: 1160px;
+  container-type: inline-size;
+  color: var(--dc-text);
+}
+html[data-theme="dark"] .deletion-center {
+  --dc-surface: #202b38;
+  --dc-soft: #263342;
+  --dc-border: #35465a;
+  --dc-text: #e4ebf4;
+  --dc-muted: #aab9cb;
+  --dc-accent: #74a9ff;
+  --dc-tint: #293e59;
+}
+.deletion-center > .page-heading { margin-bottom: 18px; }
+.deletion-tabs { display: flex; gap: 5px; margin-bottom: 12px; border-bottom: 1px solid var(--dc-border); }
+.deletion-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--dc-muted);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.deletion-tabs button[aria-pressed="true"] { border-bottom-color: var(--dc-accent); color: var(--dc-accent); }
+.deletion-panel { min-width: 0; border: 1px solid var(--dc-border); border-radius: 12px; background: var(--dc-surface); overflow: hidden; }
+.deletion-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.4fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 18px;
+}
+.deletion-field { display: grid; gap: 6px; min-width: 0; }
+.deletion-field > span:first-child { color: var(--dc-muted); font-size: 12px; font-weight: 650; }
+.deletion-field select, .deletion-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--dc-border);
+  border-radius: 7px;
+  background: var(--dc-surface);
+  color: var(--dc-text);
+  font-size: 13px;
+}
+.deletion-field select { padding: 0 10px; }
+.deletion-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--dc-muted); }
+.deletion-search svg { flex: none; }
+.deletion-search input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--dc-text); font: inherit; }
+.deletion-search:focus-within, .deletion-field select:focus-visible, .deletion-tabs button:focus-visible { outline: 2px solid var(--dc-accent); outline-offset: 2px; }
+.deletion-center .deletion-refresh { display: inline-flex; align-items: center; gap: 7px; height: 38px; white-space: nowrap; }
+.deletion-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 18px 14px; padding: 9px 11px; border-radius: 7px; background: var(--dc-soft); color: var(--dc-muted); font-size: 12px; line-height: 1.45; }
+.deletion-notice svg { flex: none; margin-top: 1px; color: var(--dc-accent); }
+.deletion-table-wrap { overflow-x: auto; }
+.deletion-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.deletion-table th { padding: 10px 14px; background: var(--dc-soft); color: var(--dc-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.deletion-table td { padding: 9px 14px; border-top: 1px solid var(--dc-border); color: var(--dc-text); vertical-align: middle; overflow-wrap: anywhere; }
+.deletion-table td strong, .deletion-table td small { display: block; }
+.deletion-table td strong { font-size: 13px; font-weight: 650; }
+.deletion-table td small { margin-top: 3px; color: var(--dc-muted); font-size: 11px; }
+.deletion-table .deletion-action { text-align: right; white-space: nowrap; }
+.deletion-status { display: inline-block; padding: 3px 8px; border-radius: 20px; background: var(--dc-tint); color: var(--dc-accent); font-size: 11px; font-weight: 650; text-transform: capitalize; white-space: nowrap; }
+.deletion-pagination, .deletion-pagination > div, .deletion-audit-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deletion-pagination { padding: 11px 16px; border-top: 1px solid var(--dc-border); color: var(--dc-muted); font-size: 12px; }
+.deletion-audit-heading { padding: 15px 18px; }
+.deletion-audit-heading h2 { margin: 0; color: var(--dc-text); font-size: 15px; }
+.deletion-audit-heading p { margin: 3px 0 0; color: var(--dc-muted); font-size: 12px; }
+.deletion-empty { margin: 0; padding: 22px 18px; color: var(--dc-muted); font-size: 13px; }
+.deletion-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (max-width: 660px) {
+  .deletion-filters { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; }
+  .deletion-filters .deletion-field { grid-column: 1 / -1; }
+  .deletion-filters .deletion-refresh { grid-column: 2; }
+  .deletion-table, .deletion-table tbody, .deletion-table tr, .deletion-table td { display: block; }
+  .deletion-table thead { display: none; }
+  .deletion-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 12px; padding: 11px 14px; border-top: 1px solid var(--dc-border); }
+  .deletion-table td { padding: 0; border: 0; font-size: 12px; }
+  .deletion-table td:first-child { grid-column: 1 / -1; }
+  .deletion-table td[data-label]:not(:first-child)::before { content: attr(data-label) ': '; color: var(--dc-muted); }
+  .deletion-table .deletion-action { grid-column: 2; justify-self: end; }
+  .deletion-notice { margin: 0 14px 12px; }
+}

@@ -139,6 +139,7 @@ export function createRouteContext(dependencies, services, state) {
     vinPartResearchCache: dependencies.vinPartResearchCache,
     wcMeta: services.wcMeta,
     wooRequest: services.wooRequest,
+    wooYmmRequest: services.wooYmmRequest,
   };
 
   Object.defineProperties(routeContext, {

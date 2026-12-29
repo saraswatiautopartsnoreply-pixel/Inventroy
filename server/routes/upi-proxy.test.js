@@ -17,8 +17,18 @@ test('shared payment URLs reach the API through the Vite tunnel proxy', async ()
   const target = 'http://127.0.0.1:' + api.address().port;
   let vite;
   try {
-    const proxy = Object.fromEntries(Object.keys(config.server.proxy).map(path => [path, target]));
-    vite = await createServer({ configFile: false, plugins: config.plugins, server: { host: '127.0.0.1', port: 0, proxy }, logLevel: 'silent' });
+    // Exercise the production-style public payment boundary through Vite's proxy.
+    const previousNodeEnv = process.env.NODE_ENV;
+    let viteConfig;
+    try {
+      process.env.NODE_ENV = 'production';
+      viteConfig = typeof config === 'function' ? config({ command: 'serve', mode: 'test', isPreview: false }) : config;
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+    const proxy = Object.fromEntries(Object.keys(viteConfig.server.proxy).map(path => [path, target]));
+    vite = await createServer({ configFile: false, plugins: viteConfig.plugins, server: { host: '127.0.0.1', port: 0, proxy }, logLevel: 'silent' });
     await vite.listen();
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port;
     const response = await fetch(origin + upiSharePath(token));

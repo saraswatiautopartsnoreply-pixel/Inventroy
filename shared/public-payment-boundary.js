@@ -16,13 +16,21 @@ export function paymentHostNames(env = {}) {
   }).filter(host => host && host !== sharedRenderHost))];
 }
 
-export function isPublicPaymentRequest(headers, hosts = [], { cloudflareAsPublic = true, workerTunnelHost = '' } = {}) {
+export function isPublicPaymentRequest(headers, hosts = [], { cloudflareAsPublic = true, quickTunnelsAsPublic = true, workerTunnelHost = '' } = {}) {
   const host = paymentHostName(headers.host);
   // A deliberately configured development worker tunnel may serve the normal login.
   // A payment hostname always takes precedence over the worker exception.
   if (hosts.includes(host)) return true;
   if (workerTunnelHost && host === paymentHostName(workerTunnelHost)) return false;
-  return (cloudflareAsPublic && Boolean(headers['cf-connecting-ip'])) || host.endsWith('.trycloudflare.com');
+  return (cloudflareAsPublic && Boolean(headers['cf-connecting-ip'])) || (quickTunnelsAsPublic && host.endsWith('.trycloudflare.com'));
+}
+
+// Local development tunnels can serve the normal authenticated application.
+// Explicit payment hosts remain restricted and production keeps its existing rules.
+export function developmentTunnelBoundaryOptions(env = {}, development = false) {
+  return development
+    ? { cloudflareAsPublic: false, quickTunnelsAsPublic: false, workerTunnelHost: localWorkerTunnelHost(env) }
+    : { workerTunnelHost: localWorkerTunnelHost(env) };
 }
 
 export function localWorkerTunnelHost(env = {}) {

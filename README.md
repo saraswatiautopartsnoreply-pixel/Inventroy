@@ -1,5 +1,9 @@
 # Saraswati Inventory System (kaam 2 months ka hai trial m hai yh abhi)
 
+### Local worker tunnel testing
+
+Run `npm run dev:full`, note the Vite port printed in the terminal, and run `cloudflared tunnel --url http://localhost:PORT` in another terminal using that port. Development quick tunnels open the normal inventory login automatically unless their hostname is explicitly configured as a payment-only host. No worker hostname setting is needed. The login is publicly reachable while the tunnel runs, so use this only for temporary testing. Quick tunnel addresses change on restart.
+
 Saraswati Inventory System is a web inventory and sales workspace for automotive spare parts across KG (Kashmiri Gate), SPB (Samaypur Badli), BG (Bangalore), and PB (Palika Bazaar). It includes OE cross-reference, vehicle fitment, rack locations, barcode display, live AJAX product search, sales orders, packing, invoices, sales history, reports, CSV transfer, and optional WooCommerce sync.
 
 Packers can enable web push alerts from the Packing page. An order assigned to them sends a high-priority browser notification with vibration on supported devices. Chrome only offers notifications from secure contexts: production needs HTTPS with a trusted certificate. A local `http://192.168.x.x` address is not secure; `localhost` is allowed only on the same device, so it does not enable phone notifications from a PC. The server needs VAPID keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`); enable notification sounds for the site in the phone's system settings. Packing photos are private to the authorized order team, compressed before upload, and automatically deleted after seven days unless an Admin or Store Manager keeps all photos for that product. MongoDB TTL cleanup removes expired photos; demo-mode photos are held in memory.
