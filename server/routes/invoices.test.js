@@ -4,7 +4,7 @@ import { registerInvoiceRoutes } from './invoices.js';
 
 test('invoice lists and details respect role, warehouse and confirmation status', async () => {
   const handlers = {};
-  const app = { get(path, ...chain) { handlers[path] = chain.at(-1); } };
+  const app = { get(path, ...chain) { handlers[path] = chain.at(-1); }, post() {} };
   registerInvoiceRoutes({ app, requireAuth() {}, requireInquiry() {}, dataSource: 'demo',
     demoOrders: [
       { id: 's1', invoiceNumber: 'INV-1', orderNumber: 'SO-1', customer: { name: 'A' }, warehouse: 'KG', createdById: 'u1', status: 'completed', total: 100 },

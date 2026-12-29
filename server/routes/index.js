@@ -5,6 +5,7 @@ import { registerTransactionRoutes } from './transactions.js';
 import { registerInvoiceRoutes } from './invoices.js';
 import { registerUpiRequestRoutes } from './upi-requests.js';
 import { registerPublicUpiRoutes } from './public-upi.js';
+import { registerPublicInvoiceRoutes } from './public-invoices.js';
 import { registerAdminDeletionRoutes } from './admin-deletions.js';
 import { registerAuthRoutes } from './auth.js';
 import { registerInventoryRoutes } from './inventory.js';
@@ -21,6 +22,7 @@ import { registerIntegrationRoutes } from './integrations.js';
 
 export function registerApplicationRoutes(routeContext) {
   registerPublicUpiRoutes(routeContext);
+  registerPublicInvoiceRoutes(routeContext);
   registerAdminDeletionRoutes(routeContext);
   registerPartyAccountRoutes(routeContext);
   registerPartyReturnRoutes(routeContext);

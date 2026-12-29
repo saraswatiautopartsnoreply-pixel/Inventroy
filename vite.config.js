@@ -28,6 +28,6 @@ export default defineConfig(({ command, isPreview }) => ({
   server: {
     host: '0.0.0.0',
     allowedHosts: ['.trycloudflare.com', ...paymentHosts],
-    proxy: { '/api': apiProxy, '/p/': apiProxy },
+    proxy: { '/api': apiProxy, '/p/': apiProxy, '/i/': apiProxy },
   },
 }))

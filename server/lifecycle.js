@@ -2,6 +2,8 @@ import { PartyAccount, PartyPosting } from './models/PartyAccount.js';
 import { UpiRequest } from './models/UpiRequest.js';
 import { AdminDeletion } from './models/AdminDeletion.js';
 import { backfillPartyAccountIdentity } from './services/party-account-indexes.js';
+import { InvoiceArchive } from './models/InvoiceArchive.js';
+import { sweepExpiredInvoiceArchives } from './services/invoice-archive.js';
 
 export function createServerLifecycle(dependencies, state, services) {
   const { app, mongoose, PackingPhoto, Product, ProductCounter, PurchaseEntry, User, Order, PaymentLink, TransactionNote, Rack, SystemSetting, PushSubscription, ActivityEvent, UserSession, PasskeyCredential, PasskeyChallenge, bcrypt, createClient, production, port, host } = dependencies;
@@ -19,7 +21,7 @@ export function createServerLifecycle(dependencies, state, services) {
       const oldTtlIndex = mediaIndexes.find((index) => index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined);
       if (oldTtlIndex) await mediaCollection.dropIndex(oldTtlIndex.name);
       await backfillPartyAccountIdentity(PartyAccount);
-      await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), UpiRequest.createIndexes(), AdminDeletion.createIndexes(), TransactionNote.createIndexes(), PartyAccount.createIndexes(), PartyPosting.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes()]);
+      await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), UpiRequest.createIndexes(), AdminDeletion.createIndexes(), TransactionNote.createIndexes(), PartyAccount.createIndexes(), PartyPosting.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes(), InvoiceArchive.createIndexes()]);
       if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
         const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
         if (!(await User.exists({ email }))) {
@@ -29,8 +31,13 @@ export function createServerLifecycle(dependencies, state, services) {
       }
       console.info('Connected to MongoDB.');
     }
-    await sweepExpiredPackingMedia().catch((error) => console.warn('Packing media cleanup deferred:', error.message));
-    mediaSweepTimer = setInterval(() => sweepExpiredPackingMedia().catch((error) => console.warn('Packing media cleanup failed; will retry:', error.message)), 60_000);
+    const sweepStorage = async () => {
+      await sweepExpiredPackingMedia().catch((error) => console.warn('Packing media cleanup failed; will retry:', error.message));
+      if (state.dataSource === 'mongodb') await sweepExpiredInvoiceArchives({ deleteFile: dependencies.deleteInvoiceFile })
+        .catch(error => console.warn('Invoice archive cleanup failed; will retry:', error.message));
+    };
+    await sweepStorage();
+    mediaSweepTimer = setInterval(sweepStorage, 60_000);
     mediaSweepTimer.unref();
     await sweepLostSessions();
     sessionSweepTimer = setInterval(() => sweepLostSessions().catch((error) => console.warn('Session cleanup failed:', error.message)), 60_000);

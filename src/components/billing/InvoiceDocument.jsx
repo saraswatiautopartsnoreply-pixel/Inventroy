@@ -13,7 +13,7 @@ export const invoiceDate = value => value && !Number.isNaN(+new Date(value))
   ? new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 export function InvoiceDocument({ title, number, date, metadata = [], recipientLabel, recipient, recipientDetails = [],
-  items, totals, grandLabel, grandTotal, payment, notes, ledgerContext, onClose, actions, loadCompactItems, printLabel = 'Print / save PDF' }) {
+  items, totals, grandLabel, grandTotal, payment, notes, ledgerContext, onClose, actions, loadCompactItems, archiveDocument, printLabel = 'Print / save PDF' }) {
   const profile = useInvoiceProfile(), ref = useRef(null);
   const [printOptions, setPrintOptions] = useState(false);
   return <>
@@ -47,6 +47,6 @@ export function InvoiceDocument({ title, number, date, metadata = [], recipientL
     <div className="id-actions"><span>{!profile.legalName && title === 'Sales invoice' ? 'Add seller details in System settings before issuing invoices.' : 'Print or save as PDF.'}</span>
       {actions}<button type="button" className="button button-quiet" onClick={onClose}>Close</button>
       <button type="button" className="button button-primary" onClick={() => setPrintOptions(true)}><Printer size={15} /> {printLabel}</button></div>
-    {printOptions && <InvoicePrintOptions element={ref.current} items={items} loadCompactItems={loadCompactItems} onClose={() => setPrintOptions(false)} />}
+    {printOptions && <InvoicePrintOptions element={ref.current} items={items} loadCompactItems={loadCompactItems} archiveDocument={archiveDocument} onClose={() => setPrintOptions(false)} />}
   </>;
 }

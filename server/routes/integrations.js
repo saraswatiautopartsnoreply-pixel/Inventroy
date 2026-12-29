@@ -195,7 +195,7 @@ export function registerIntegrationRoutes(context) {
   if (production) {
     const frontendDirectory = path.resolve(appDirectory, '../dist');
     app.use(express.static(frontendDirectory, { index: false, maxAge: '1y', immutable: true }));
-    app.get(/^\/(?!(?:api|p)(?:\/|$)).*/, (_request, response, next) => response.sendFile(path.join(frontendDirectory, 'index.html'), (error) => error && next(error)));
+    app.get(/^\/(?!(?:api|p|i)(?:\/|$)).*/, (_request, response, next) => response.sendFile(path.join(frontendDirectory, 'index.html'), (error) => error && next(error)));
   }
   
 }

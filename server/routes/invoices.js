@@ -1,4 +1,6 @@
 import { purchaseScope, purchaseSettlement, PURCHASE_WAREHOUSES } from '../services/purchase-entries.js';
+import { createInvoiceArchive, invoicePublicOrigin } from '../services/invoice-archive.js';
+import { invoiceSnapshot } from '../services/invoice-pdf.js';
 
 const saleScope = user => user?.role === 'Admin' ? {}
   : user?.role === 'Store Manager' && PURCHASE_WAREHOUSES.includes(user.warehouse) ? { warehouse: user.warehouse }
@@ -38,6 +40,35 @@ export function registerInvoiceRoutes(context) {
   };
   const matches = (entry, permission) => permission.statuses.includes(entry.status)
     && Object.entries(permission.scope).every(([key, value]) => String(entry[key]) === String(value));
+  app.post('/api/invoices/:type/:id/archive', requireAuth, requireInquiry, async (req, res, next) => {
+    try {
+      const permission = access(req, res); if (!permission) return;
+      if (context.dataSource !== 'mongodb') return res.status(503).json({ error: 'Invoice archives require MongoDB and Backblaze.' });
+      const { type, scope, model, statuses } = permission;
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Invoice not found.' });
+      const entry = await model.findOne({ _id: req.params.id, ...scope, status: { $in: statuses } }).lean();
+      if (!entry) return res.status(404).json({ error: 'Invoice not found.' });
+      const compact = req.body?.compact === true;
+      const catalog = new Map();
+      if (compact) {
+        const skus = [...new Set((entry.items?.length ? entry.items : [entry]).map(item => item.sku).filter(Boolean))];
+        const products = await context.Product.find({ sku: { $in: skus } }).select('sku brand category').lean();
+        for (const product of products) catalog.set(product.sku, product);
+      }
+      const settings = await context.loadSystemSettings();
+      const snapshot = invoiceSnapshot(type, entry, settings.invoiceProfile, compact, catalog);
+      const origin = invoicePublicOrigin(req, context.production);
+      const location = context.invoiceStorageLocation();
+      const archive = await createInvoiceArchive({ type, id: req.params.id, snapshot, origin, storage: {
+        location, configured: () => location === 'invoice-public' || context.backblazeConfigured(),
+        upload: file => context.uploadInvoiceFile(file, location),
+        delete: (fileId, name) => context.deleteInvoiceFile(fileId, name, location),
+        resolveFileName: (token, reference) => context.resolveInvoiceFileName(token, reference, location),
+      } });
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ previewUrl: '/i/' + archive.token + '/bill.pdf?inline=1', expiresAt: archive.expiresAt });
+    } catch (error) { return next(error); }
+  });
   app.get('/api/invoices/:type', requireAuth, requireInquiry, async (req, res, next) => {
     try {
       const permission = access(req, res); if (!permission) return;

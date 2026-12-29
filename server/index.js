@@ -44,7 +44,7 @@ import { TransactionNote } from './models/TransactionNote.js';
 import { Rack } from './models/Rack.js';
 import { SystemSetting } from './models/SystemSetting.js';
 import { PackingPhoto } from './models/PackingPhoto.js';
-import { backblazeConfigured, deleteBackblazeMedia, downloadBackblazeMedia, uploadBackblazeMedia } from './storage/backblaze.js';
+import { backblazeConfigured, deleteBackblazeMedia, downloadBackblazeMedia, uploadBackblazeMedia, invoiceStorageLocation, resolveInvoiceFileName, uploadInvoiceFile, downloadInvoiceFile, deleteInvoiceFile } from './storage/backblaze.js';
 import { PushSubscription } from './models/PushSubscription.js';
 import { ActivityEvent } from './models/ActivityEvent.js';
 import { UserSession } from './models/UserSession.js';
@@ -164,6 +164,7 @@ const dependencies = {
   deleteBackblazeMedia,
   downloadBackblazeMedia,
   uploadBackblazeMedia,
+  invoiceStorageLocation, resolveInvoiceFileName, uploadInvoiceFile, downloadInvoiceFile, deleteInvoiceFile,
   PushSubscription,
   ActivityEvent,
   UserSession,

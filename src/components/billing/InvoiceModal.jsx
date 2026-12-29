@@ -47,7 +47,7 @@ export function InvoiceModal({ order, onClose, ledgerContext }) {
         { label: 'Warehouse', value: warehouses.find(w => w.code === order.warehouse)?.name || order.warehouse },
         { label: 'Payment', value: [order.paymentStatus || 'unpaid', order.paymentMethod?.replaceAll('_', ' ')].filter(Boolean).join(' · ') }
       ]}
-      items={items} loadCompactItems={loadCompactItems}
+      items={items} loadCompactItems={loadCompactItems} archiveDocument={order.id ? { type: 'sales', id: order.id } : null}
       totals={totals} grandLabel="Invoice total" grandTotal={order.total}
       payment={[{ label: 'Amount paid', value: order.amountPaid || 0 },
         { label: 'Balance due', value: order.balanceDue ?? Math.max(0, order.total - (order.amountPaid || 0)), emphasis: true }]}
