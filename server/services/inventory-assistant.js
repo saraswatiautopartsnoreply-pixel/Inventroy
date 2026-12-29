@@ -47,7 +47,7 @@ export function validateAssistantPlan(plan, question, previous = null) {
   return { intent: plan.intent, period: plan.period, product, seller };
 }
 
-function detectPeriod(q) {
+export function detectPeriod(q) {
   if (/yesterday|\bkal\b/.test(q)) return 'yesterday';
   if (/\btoday\b|\baaj\b/.test(q)) return 'today';
   const days = q.match(/\b(\d+)\s*(?:days?|din)\b/);

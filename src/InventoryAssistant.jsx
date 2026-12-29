@@ -22,6 +22,7 @@ export function InventoryAssistant({ api, user }) {
   const [previousStock, setPreviousStock] = useState(null);
   const [previousPartyBalance, setPreviousPartyBalance] = useState(null);
   const [previousPartyPayment, setPreviousPartyPayment] = useState(null);
+  const [previousNewTeam, setPreviousNewTeam] = useState(null);
   const voice = useAssistantVoice(setQuestion);
   const speech = useAssistantSpeech();
   const messagesPane = useRef(null);
@@ -49,7 +50,7 @@ export function InventoryAssistant({ api, user }) {
     try {
       const history = messages.filter(message => ['user', 'assistant'].includes(message.role)).slice(-6)
         .map(message => ({ role: message.role, text: message.text || message.answer || '' }));
-      const result = await api('/inventory-assistant', { method: 'POST', body: JSON.stringify({ question: text, previous, previousBusiness, previousPayment, previousTransactions, previousStock, previousPartyBalance, previousPartyPayment, history }) });
+      const result = await api('/inventory-assistant', { method: 'POST', body: JSON.stringify({ question: text, previous, previousBusiness, previousPayment, previousTransactions, previousStock, previousPartyBalance, previousPartyPayment, previousNewTeam, history }) });
       setPrevious(result.plan && !['identity', 'unsupported'].includes(result.plan.intent) ? result.plan : null);
       setPreviousBusiness(result.businessPlan || null);
       setPreviousPayment(result.paymentPlan || null);
@@ -57,6 +58,7 @@ export function InventoryAssistant({ api, user }) {
       setPreviousStock(result.stockPlan || null);
       setPreviousPartyBalance(result.partyBalancePlan || null);
       setPreviousPartyPayment(result.partyPaymentPlan || null);
+      setPreviousNewTeam(result.newTeamPlan || null);
       setMessages(old => [...old, { role: 'assistant', ...result }]);
       if (speech.auto) speech.speak(result, messages.length + 1);
     } catch (error) {
@@ -71,7 +73,7 @@ export function InventoryAssistant({ api, user }) {
     <div className="assistant-panel">
       <header className="assistant-panel-header">
         <div className="assistant-title"><span className="assistant-title-icon"><Sparkles size={20} /></span><div><h1>Inventory assistant</h1><p>Sales, stock, purchases and payments</p></div></div>
-        <button type="button" className="button button-quiet assistant-clear" disabled={busy || !messages.length} aria-label="Clear chat" title="Clear chat" onClick={() => { voice.cancelVoice(); speech.stop(); setMessages([]); setPrevious(null); setPreviousBusiness(null); setPreviousPayment(null); setPreviousTransactions(null); setPreviousStock(null); setPreviousPartyBalance(null); setPreviousPartyPayment(null); }}><Trash2 size={15} /><span>Clear chat</span></button>
+        <button type="button" className="button button-quiet assistant-clear" disabled={busy || !messages.length} aria-label="Clear chat" title="Clear chat" onClick={() => { voice.cancelVoice(); speech.stop(); setMessages([]); setPrevious(null); setPreviousBusiness(null); setPreviousPayment(null); setPreviousTransactions(null); setPreviousStock(null); setPreviousPartyBalance(null); setPreviousPartyPayment(null); setPreviousNewTeam(null); }}><Trash2 size={15} /><span>Clear chat</span></button>
       </header>
       <div className={'assistant-messages' + (!messages.length ? ' is-empty' : '')} ref={messagesPane} aria-live="polite">
         {!messages.length && <div className="assistant-welcome"><span className="assistant-welcome-icon"><Bot size={23} /></span><strong>How can I help?</strong><span>Choose a question or type your own.</span><div className="assistant-suggestions">{suggestions.map(({ label, question: prompt, icon: Icon }) => <button key={label} type="button" onClick={() => ask(prompt)}><Icon size={17} /><span>{label}</span></button>)}</div></div>}

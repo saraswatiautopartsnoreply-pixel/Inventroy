@@ -2,6 +2,62 @@ import { assistantWindow } from './inventory-assistant.js';
 
 const ONLINE_MS = 5 * 60_000;
 
+// Keep account creation separate from session activity and first sign-in.
+export function isNewTeamMemberQuestion(question) {
+  const q = String(question || '');
+  const subject = /\b(?:new|recent(?:ly)?|naya|naye|nayi|nayae|newly)\b.*\b(?:users?|accounts?|staff|employees?|members?|log|team)\b|\b(?:users?|accounts?|staff|employees?|members?)\b.*\b(?:added|created|joined|add hua|join kiya)\b|(?:नए|नया|नई).*?(?:यूज़र|यूजर|कर्मचारी|सदस्य)/i;
+  return subject.test(q);
+}
+
+export function isNewTeamProductFollowup(question) {
+  const q = String(question || '');
+  return /\b(?:products?|items?|parts?|product|samaan|maal)\b|प्रोडक्ट|उत्पाद|सामान/i.test(q)
+    && /\b(?:sell|sold|sales?|becha|bechi|wo|woh|usne|uske|they|their|those|that)\b|\b(?:konsa|kaunsa|kaunse|which|what)\s+(?:products?|items?|parts?)\b|बेचा|बेची|उसने|वो/i.test(q)
+    && !/\b(?:stock|available|purchase|supplier|inventory|price|cost|top|most|best|overall|everyone)\b|स्टॉक|खरीद/i.test(q)
+    && !/\bby\s+(?!(?:them|these|those|the new)\b)\p{L}|\b(?:did|has|have)\s+(?!(?:they|he|she|those|the|we|new)\b)\p{L}|\b\p{L}+\s+ne\b/iu.test(q);
+}
+
+export function validateNewTeamPlan(value) {
+  const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
+  return value && periods.includes(value.period) ? { period: value.period } : null;
+}
+
+export function formatNewTeamMembers(users, events, label, includeSales, truncated = false) {
+  const counts = new Map(events.map(event => [String(event._id), Number(event.sales || 0)]));
+  const sales = users.map(user => counts.get(String(user._id || user.id)) || 0);
+  const rows = users.map(user => ({
+    label: user.name || 'Unknown user',
+    detail: [user.role, user.warehouse, user.createdAt ? 'Added ' + time(user.createdAt) : 'Creation date unavailable',
+      includeSales ? (counts.get(String(user._id || user.id)) || 0) + ' recorded sale' + (counts.get(String(user._id || user.id)) === 1 ? '' : 's') : ''].filter(Boolean).join(' · '),
+    value: user.approved === false ? 'Pending approval' : user.active === false ? 'Inactive' : 'Active',
+  }));
+  return { answer: rows.length + ' new user' + (rows.length === 1 ? '' : 's') + ' ' + label + '.', rows,
+    ...(includeSales ? { salesSummary: { usersWithSales: sales.filter(count => count > 0).length, totalSales: sales.reduce((sum, count) => sum + count, 0) } } : {}),
+    note: 'Based on account creation time.' + (includeSales ? ' Sales reflect retained activity records.' : '')
+      + (truncated ? ' Showing the latest 100 accounts.' : '') };
+}
+
+// Model wording may only be used when it matches a server-generated factual sentence.
+export function newTeamAnswerOptions(report, language, label) {
+  const count = report.rows.length;
+  const sales = report.salesSummary;
+  const en = count + ' new user' + (count === 1 ? '' : 's') + ' ' + label + '.';
+  const days = label.match(/the last (\d+) days/)?.[1];
+  const hindiPeriod = label === 'today' ? 'आज' : label === 'yesterday' ? 'कल' : days ? 'पिछले ' + days + ' दिनों में' : 'उपलब्ध इतिहास में';
+  const hinglishPeriod = label === 'today' ? 'Aaj' : label === 'yesterday' ? 'Kal' : days ? 'Pichle ' + days + ' dino mein' : 'Available history mein';
+  const hi = hindiPeriod + ' ' + count + (count === 1 ? ' नया उपयोगकर्ता खाता जोड़ा गया है।' : ' नए उपयोगकर्ता खाते जोड़े गए हैं।');
+  const hinglish = hinglishPeriod + ' ' + count + (count === 1 ? ' naya user account add hua hai.' : ' naye user accounts add hue hain.');
+  const base = language === 'hi' ? hi : language === 'hinglish' ? hinglish : en;
+  const alternate = language === 'hi' ? 'इस अवधि में नए खातों की संख्या ' + count + ' है।'
+    : language === 'hinglish' ? 'Naye user accounts: ' + count + '. Period: ' + label + '.'
+    : 'New accounts ' + label + ': ' + count + '.';
+  if (!sales) return [base, alternate];
+  const detail = language === 'hi' ? ' इनमें से ' + sales.usersWithSales + ' उपयोगकर्ताओं की कुल ' + sales.totalSales + ' बिक्री दर्ज हैं।'
+    : language === 'hinglish' ? ' Inmein se ' + sales.usersWithSales + (sales.usersWithSales === 1 ? ' user ki ' : ' users ki ') + 'total ' + sales.totalSales + (sales.totalSales === 1 ? ' sale recorded hai.' : ' sales recorded hain.')
+    : ' Recorded sales total ' + sales.totalSales + ', across ' + sales.usersWithSales + ' new user' + (sales.usersWithSales === 1 ? '' : 's') + '.';
+  return [base + detail, alternate + detail];
+}
+
 export function teamActivityWindow(period, now = Date.now(), retentionMs = 210 * 86_400_000) {
   const window = assistantWindow(period, now);
   return {

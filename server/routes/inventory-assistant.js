@@ -1,4 +1,4 @@
-import { assistantScope, assistantTextRegex, assistantWindow, isLanguageFollowup, localAssistantPlan, normalizeHindiQuestion, validateAssistantPlan } from '../services/inventory-assistant.js';
+import { assistantScope, assistantTextRegex, assistantWindow, detectPeriod, isLanguageFollowup, localAssistantPlan, normalizeHindiQuestion, validateAssistantPlan } from '../services/inventory-assistant.js';
 import { answerLanguage, classifyFinanceQuestion, cleanAgentAnswer, runInventoryAgent, summarizeInventoryReport, validateAgentReport, wantsHindi } from '../services/inventory-gemini-agent.js';
 import { businessReport, fitmentReport, guideReport, localBusinessPlan, localStockPlan, localizeBusinessReport, stockReport, validateBusinessArgs } from '../services/assistant-business.js';
 import { localPaymentPlan, localizePaymentReport, paymentReport, validatePaymentPlan } from '../services/assistant-payments.js';
@@ -7,7 +7,7 @@ import { localPartyBalancePlan, partyBalanceReport, partyRecordedPayments, valid
 import { explicitPartyQuery, isOutgoingPaymentHistory, verifiedFinanceNarration } from '../services/assistant-party-query.js';
 import { isMultiReportQuestion, localGuideTopic, localStockLookup } from '../services/assistant-knowledge.js';
 import { productSearchQueryTerms, productSearchTerms } from '../utils/productSearch.js';
-import { formatTeamActivity, summarizeDemoTeam, teamActivityWindow, teamEventPipeline, teamSessionPipeline } from '../services/team-activity.js';
+import { formatNewTeamMembers, formatTeamActivity, isNewTeamMemberQuestion, isNewTeamProductFollowup, newTeamAnswerOptions, summarizeDemoTeam, teamActivityWindow, teamEventPipeline, teamSessionPipeline, validateNewTeamPlan } from '../services/team-activity.js';
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value || 0));
 const number = value => Number(value || 0).toLocaleString('en-IN');
@@ -211,6 +211,76 @@ export function registerInventoryAssistantRoutes(context) {
   const limit = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
     keyGenerator: request => request.user.id, message: { error: 'Too many assistant questions. Please wait a minute.' } });
   function reportError(message, status) { return Object.assign(new Error(message), { assistantStatus: status }); }
+  async function newTeamUsers(period) {
+    const now = Date.now();
+    const window = assistantWindow(period, now);
+    const filter = { createdAt: window || { $lte: new Date(now) } };
+    return context.dataSource === 'mongodb'
+      ? await context.User.find(filter).select('name role warehouse active approved createdAt').sort({ createdAt: -1, _id: -1 }).limit(101).maxTimeMS(5000).lean()
+      : (context.demoUserStore || []).filter(user => user.createdAt && +new Date(user.createdAt) <= now
+        && (!window?.$gte || +new Date(user.createdAt) >= +window.$gte)
+        && (!window?.$lt || +new Date(user.createdAt) < +window.$lt))
+        .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 101);
+  }
+  async function newTeamMembers(question, request) {
+    if (request.user.role !== 'Admin') throw reportError('New user reports are available to admins only.', 403);
+    const period = detectPeriod(normalizeHindiQuestion(question).toLowerCase()) || '7d';
+    const now = Date.now();
+    const includeSales = /\b(?:sales?|sold|sell|becha|bechi|bikri)\b|बिक्री|बेचा|बेची/i.test(question);
+    const users = await newTeamUsers(period);
+    const ids = users.slice(0, 100).map(user => String(user._id || user.id));
+    let events = [];
+    if (includeSales && ids.length && context.dataSource === 'mongodb') {
+      events = await ActivityEvent.aggregate([{ $match: { actorId: { $in: ids }, type: 'sale_created', occurredAt: { $lte: new Date(now) } } },
+        { $group: { _id: '$actorId', sales: { $sum: 1 } } }]).option({ maxTimeMS: 5000 });
+    } else if (includeSales) {
+      events = ids.map(id => ({ _id: id, sales: (context.demoActivityEvents || []).filter(event => String(event.actorId) === id && event.type === 'sale_created' && +new Date(event.occurredAt) <= now).length }));
+    }
+    const label = periodLabel[period] || 'the last ' + Number.parseInt(period, 10) + ' days';
+    return formatNewTeamMembers(users.slice(0, 100), events, label, includeSales, users.length > 100);
+  }
+  async function newTeamProducts(plan, request) {
+    if (request.user.role !== 'Admin') throw reportError('New user reports are available to admins only.', 403);
+    const users = await newTeamUsers(plan.period);
+    const cohort = new Map(users.slice(0, 100).map(user => [String(user._id || user.id), user.name]));
+    const ids = [...cohort.keys()];
+    let products = [];
+    if (ids.length && context.dataSource === 'mongodb') {
+      products = await ActivityEvent.aggregate([
+        { $match: { type: 'sale_created', actorId: { $in: ids }, occurredAt: { $lte: new Date() } } },
+        { $unwind: '$items' },
+        { $group: { _id: { actor: '$actorId', sku: '$items.sku' }, name: { $first: '$items.name' }, units: { $sum: '$items.quantity' }, total: { $sum: '$items.lineTotal' } } },
+        { $sort: { units: -1, '_id.actor': 1, '_id.sku': 1 } }, { $limit: 101 },
+      ]).option({ maxTimeMS: 5000 });
+    } else if (ids.length) {
+      const groups = new Map();
+      for (const event of context.demoActivityEvents || []) {
+        const actor = String(event.actorId);
+        if (event.type !== 'sale_created' || !cohort.has(actor) || +new Date(event.occurredAt) > Date.now()) continue;
+        for (const item of event.items || []) {
+          const key = JSON.stringify([actor, item.sku]);
+          const row = groups.get(key) || { _id: { actor, sku: item.sku }, name: item.name, units: 0, total: 0 };
+          row.units += Number(item.quantity || 0); row.total += Number(item.lineTotal || 0); groups.set(key, row);
+        }
+      }
+      products = [...groups.values()].sort((a, b) => b.units - a.units).slice(0, 101);
+    }
+    const label = periodLabel[plan.period] || 'the last ' + Number.parseInt(plan.period, 10) + ' days';
+    const language = answerLanguage(request.body.question);
+    const answers = language === 'hinglish' ? ['In naye users ki recorded sales ke products neeche hain.', 'In users ne ye products sell kiye hain.']
+      : language === 'hi' ? ['इन नए उपयोगकर्ताओं की दर्ज बिक्री के उत्पाद नीचे हैं।', 'इन उपयोगकर्ताओं ने ये उत्पाद बेचे हैं।']
+        : ['Products recorded as sold by accounts added ' + label + '.', 'These products appear in the new users’ recorded sales.'];
+    const fallback = 'No product lines found in the retained sales records for these new users.';
+    const narrated = products.length ? await summarizeInventoryReport({ question: request.body.question, allowedAnswers: answers,
+      report: { answer: answers[0], rows: [], note: 'Products are limited to sales by the selected new accounts.' } }) : null;
+    const verified = answers.includes(narrated?.answer);
+    return { answer: products.length ? (verified ? narrated.answer : answers[0]) : fallback,
+      rows: products.slice(0, 100).map(row => ({ label: row.name || row._id.sku || 'Unknown product',
+        detail: [row._id.sku, cohort.get(row._id.actor) || 'Unknown user', money(row.total)].filter(Boolean).join(' · '),
+        value: number(row.units) + (row.units === 1 ? ' unit' : ' units') })),
+      note: 'Only retained sales activity for the selected new accounts is included.' + (products.length > 100 || users.length > 100 ? ' Results are limited to 100 accounts and 100 product rows.' : ''),
+      newTeamPlan: plan, source: verified ? 'gemini' : 'records' };
+  }
   async function teamActivity(plan, request) {
     if (request.user.role !== 'Admin') throw reportError('Team activity is available to admins only.', 403);
     const window = teamActivityWindow(plan.period, Date.now(), context.auditRetentionMs);
@@ -497,6 +567,23 @@ export function registerInventoryAssistantRoutes(context) {
       response.set('Cache-Control', 'private, no-store');
       const question = typeof request.body?.question === 'string' ? request.body.question.trim() : '';
       if (!question || question.length > 300) return response.status(400).json({ error: 'Enter a question of up to 300 characters.' });
+      const previousNewTeam = validateNewTeamPlan(request.body?.previousNewTeam);
+      const newTeamQuestion = isNewTeamMemberQuestion(question);
+      if (isNewTeamProductFollowup(question) && (newTeamQuestion || previousNewTeam)) {
+        const plan = newTeamQuestion ? validateNewTeamPlan({ period: detectPeriod(normalizeHindiQuestion(question).toLowerCase()) || '7d' }) : previousNewTeam;
+        return response.json(await newTeamProducts(plan, request));
+      }
+      if (newTeamQuestion) {
+        const report = await newTeamMembers(question, request);
+        const period = detectPeriod(normalizeHindiQuestion(question).toLowerCase()) || '7d';
+        const label = periodLabel[period] || 'the last ' + Number.parseInt(period, 10) + ' days';
+        const allowedAnswers = newTeamAnswerOptions(report, answerLanguage(question), label);
+        // Gemini may select a phrasing. Only server-generated, verified facts can be displayed.
+        const narrated = await summarizeInventoryReport({ question, allowedAnswers,
+          report: { answer: allowedAnswers[0], note: report.note, rows: [] } });
+        const verified = allowedAnswers.includes(narrated.answer);
+        return response.json({ ...report, answer: verified ? narrated.answer : allowedAnswers[0], source: verified ? 'gemini' : 'records', newTeamPlan: { period } });
+      }
       const supplied = request.body?.previous;
       const previous = supplied && typeof supplied === 'object' ? validateAssistantPlan(supplied, [supplied.product || '', supplied.seller || ''].join(' ')) : null;
       const previousBusiness = validateBusinessArgs(request.body?.previousBusiness);
