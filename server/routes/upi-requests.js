@@ -81,6 +81,16 @@ export function registerUpiRequestRoutes(context) {
       return res.json({ items: rows.map(view) });
     } catch (error) { return next(error); }
   });
+  app.get('/api/upi-requests/:id', requireAuth, requireInquiry, async (req, res, next) => {
+    try {
+      const scope = requestScope(req.user);
+      if (!scope) return res.status(403).json({ error: 'Payment request access required.' });
+      const row = await find(req.params.id, scope);
+      if (!row) return res.status(404).json({ error: 'Payment request not found.' });
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ request: view(row) });
+    } catch (error) { return next(error); }
+  });
   app.post('/api/upi-requests', requireAuth, requireInquiry, async (req, res, next) => {
     try {
       if (!requestScope(req.user)) return res.status(403).json({ error: 'Payment request access required.' });

@@ -29,6 +29,15 @@ export function UpiRequestModal({ api, buyer, user, request: initialRequest, ini
   useEffect(() => {
     if (!request?.id || request.status !== 'pending') return;
     let active = true;
+    const refresh = () => api('/upi-requests/' + encodeURIComponent(request.id))
+      .then(result => { if (active) setRequest(old => ({ ...old, ...result.request, shareOrigin: old.shareOrigin })); })
+      .catch(() => {});
+    const timer = setInterval(refresh, 10000);
+    return () => { active = false; clearInterval(timer); };
+  }, [api, request?.id, request?.status]);
+  useEffect(() => {
+    if (!request?.id || request.status !== 'pending') return;
+    let active = true;
     setShareLoading(true);
     setShareWarning('');
     api('/upi-requests/' + encodeURIComponent(request.id) + '/share', { method: 'POST' })
@@ -109,6 +118,7 @@ export function UpiRequestModal({ api, buyer, user, request: initialRequest, ini
     </form> : <div className="upi-request-details">
       <div className="upi-request-total"><strong>{money(request.amountPaise)}</strong><span>{request.status === 'pending' ? 'Pending bank verification' : request.status}</span></div>
       <p>{request.description} · {request.reference}</p><p>Pay to <strong>{request.payeeName}</strong> · {request.upiId}</p>
+      {request.status === 'pending' && request.customerClaimedAt && <p className="credit-sharing-note" role="status">Customer reported payment{request.customerReferenceSuffix ? ` · reference ending ${request.customerReferenceSuffix}` : ''}. Check the bank credit and enter the full UTR to confirm.</p>}
       {request.status === 'pending' && <>
         {qr && <img className="upi-qr" src={qr} alt="UPI payment QR code" />}
         <label className="field"><span>Short payment link</span><input readOnly value={shareUrl} placeholder={shareLoading ? 'Preparing link…' : 'Link unavailable'} onFocus={e => e.target.select()} /></label>

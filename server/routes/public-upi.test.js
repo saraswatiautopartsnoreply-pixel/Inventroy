@@ -10,6 +10,29 @@ const token = 'a'.repeat(48);
 const request = { shareToken: token, upiId: 'shop@bank', payeeName: 'Shop <script>', amountPaise: 150000,
   description: 'Car parts', reference: 'REF123', status: 'pending', phone: '9876543210', customerName: 'Private buyer' };
 
+test('customer claims await staff verification and never mark a payment paid', async () => {
+  const row = { ...request, shareToken: 'cd'.repeat(16) };
+  demoUpiRequests.push(row);
+  const app = express(); app.use(express.json());
+  registerPublicUpiRoutes({ app, dataSource: 'demo' });
+  const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
+  const path = 'http://127.0.0.1:' + server.address().port + upiSharePath(row.shareToken);
+  const claim = suffix => fetch(path + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ suffix }) });
+  try {
+    assert.equal((await claim('12')).status, 400);
+    assert.equal((await claim('12345')).status, 200);
+    assert.equal(row.status, 'pending');
+    assert.equal(row.customerReferenceSuffix, '12345');
+    assert.deepEqual(await (await fetch(path + '/status')).json(), { status: 'pending', claimed: true });
+    row.status = 'verified';
+    assert.equal((await claim('12345')).status, 409);
+    assert.match(await (await fetch(path)).text(), /Payment received/);
+  } finally {
+    demoUpiRequests.splice(demoUpiRequests.indexOf(row), 1);
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('UPI sharing validates public origins and tokens', () => {
   assert.equal(publicUpiOrigin('https://shop.example'), 'https://shop.example');
   for (const value of ['http://shop.example', 'https://user@shop.example', 'https://shop.example/path', 'invalid'])

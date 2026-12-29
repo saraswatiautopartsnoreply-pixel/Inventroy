@@ -33,12 +33,13 @@ export function localWorkerTunnelHost(env = {}) {
 
 export function isPublicPaymentPath(method, url) {
   const path = String(url || '').split('?')[0];
+  if (method === 'POST' && /^\/p\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})\/claim$/.test(path)) return true;
   // Razorpay validates the webhook signature before processing any event.
   if (method === 'POST' && path === '/api/webhooks/razorpay') return true;
   if (method !== 'GET' && method !== 'HEAD') return false;
-  return /^\/p\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})(?:\/qr\.png)?$/.test(path)
+  return /^\/p\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})(?:\/(?:qr\.png|status))?$/.test(path)
     || /^\/api\/pay\/upi\/(?:[a-f0-9]{32}|[a-f0-9]{48})(?:\/qr\.png)?$/.test(path)
-    || path === '/api/pay/upi-style.css';
+    || ['/api/pay/upi-style.css', '/api/pay/upi-client.js'].includes(path);
 }
 
 export function paymentBoundaryMiddleware(hosts = [], options = {}) {

@@ -15,6 +15,8 @@ const schema = new mongoose.Schema({
   orderOwnerId: { type: String, default: '', index: true },
   status: { type: String, enum: ['pending', 'verified', 'cancelled'], default: 'pending', index: true },
   bankReference: { type: String },
+  customerClaimedAt: Date,
+  customerReferenceSuffix: { type: String, default: '' },
   createdById: { type: String, required: true },
   createdByName: { type: String, default: '' },
   verifiedById: String,
