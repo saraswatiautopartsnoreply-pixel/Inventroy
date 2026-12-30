@@ -12,6 +12,7 @@ import { api, conditionalApi } from './services/api.js';
 import { Modal } from './components/Modal.jsx';
 import { AdminDeleteDialog } from './components/admin/AdminDeleteButton.jsx';
 import { ProductForm } from './components/inventory/ProductForm.jsx';
+import { ProductLookupModal } from './components/inventory/ProductLookupModal.jsx';
 import { AlternativesModal } from './components/inventory/AlternativesModal.jsx';
 import { PasskeyManagerModal } from './components/security/PasskeyManagerModal.jsx';
 import { Login } from './pages/Login.jsx';
@@ -119,6 +120,7 @@ function App() {
   const categoryFilterOptions = useMemo(() => productCategories.map((category) => <option key={category} value={category}>{category}</option>), [productCategories]);
   const [modalProduct, setModalProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [productLookupOpen, setProductLookupOpen] = useState(false);
   const [altProduct, setAltProduct] = useState(null);
   const [localFitmentProduct, setLocalFitmentProduct] = useState(null);
   const [toast, setToast] = useState('');
@@ -451,7 +453,7 @@ function App() {
   const navClick = (name) => { if (['Website Products', 'Website Orders', 'Car Check'].includes(name)) setWooExpanded(true); if (currentUser?.role === 'Packer' && !['Orders', 'Packing', 'Inventory assistant'].includes(name)) return; if (name === 'Inventory') setSearchScope('inventory'); if (name === 'Website Products') setSearchScope('website'); setPage(name); setMenuOpen(false); setQuery(''); };
   const selectSearchScope = (scope) => { setSearchScope(scope); setPage(scope === 'website' ? 'Website Products' : 'Inventory'); window.requestAnimationFrame(() => searchInputRef.current?.focus()); };
   const updateGlobalSearch = (value) => { setQuery(value); const destination = searchScope === 'website' ? 'Website Products' : 'Inventory'; if (page !== destination) setPage(destination); };
-  const addNewProduct = () => { setEditingProduct(null); setModalProduct({}); };
+  const addNewProduct = () => { setProductLookupOpen(true); };
   const loadPackers = async (warehouse) => { const requestId = ++packerRequestRef.current; setPackerLoading(true); setPackers([]); try { const result = await api(`/users/packers?warehouse=${encodeURIComponent(warehouse)}`); if (requestId === packerRequestRef.current) setPackers(result.items); return result.items; } catch (failure) { if (requestId === packerRequestRef.current) { setPackers([]); setToast(failure.message); } return []; } finally { if (requestId === packerRequestRef.current) setPackerLoading(false); } };
   const openQuickSell = async (product) => { const firstLocation = product.locations.find((location) => availableFor(product, location.warehouse) > 0); const warehouse = currentUser.role === 'Store Manager' ? (currentUser.warehouse || 'KG') : firstLocation?.warehouse || currentUser.warehouse || 'KG'; setQuickSellProduct(product); if (!isSalesPerson) await loadPackers(warehouse); else { setPackers([]); setPackerLoading(false); } };
   const openStickerGenerator = (product) => {
@@ -693,6 +695,9 @@ function App() {
         {page === 'Website Products' && canInquire(currentUser) && <WooCommercePage status={wooStatus} busy={busy} catalogOnly searchQuery={query} onRefresh={loadWooStatus} onAction={runWooAction} onImportOrders={importWebsiteOrders} />}
       </div>
     </main>
+    {productLookupOpen && <ProductLookupModal onClose={() => setProductLookupOpen(false)}
+      onEdit={product => { setProductLookupOpen(false); openEdit(product); }}
+      onNew={() => { setProductLookupOpen(false); setEditingProduct(null); setModalProduct({}); }} />}
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
     {localFitmentProduct && <Modal title="Local Fitment" onClose={() => setLocalFitmentProduct(null)} wide><LocalFitmentContent api={api} initialSku={localFitmentProduct.sku || ''} canEdit={currentUser?.role === 'Admin'} /></Modal>}
     {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={currentUser.role === 'Admin' ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}

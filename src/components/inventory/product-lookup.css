@@ -1,0 +1,23 @@
+.product-lookup-modal { width: min(100%, 620px); }
+.product-lookup { padding: 22px; overflow: auto; }
+.product-lookup > p { margin: 0 0 18px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+.product-lookup form { display: flex; gap: 10px; align-items: end; }
+.product-lookup form .field { flex: 1; min-width: 0; }
+.product-lookup form .button { flex-shrink: 0; }
+.product-lookup-results { margin-top: 20px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.product-lookup-results header, .product-lookup-results footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; }
+.product-lookup-results header { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.product-lookup-new { border-top: 1px solid var(--line); }
+.product-lookup-results header span, .product-lookup-results footer span, .product-lookup-help { color: var(--muted); font-size: 12px; }
+.product-lookup-list { max-height: min(38vh, 340px); overflow: auto; }
+.product-lookup-list button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; text-align: left; color: var(--ink); background: var(--surface); border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.product-lookup-list button:hover, .product-lookup-list button:focus-visible { background: var(--green-soft); }
+.product-lookup-list button span:first-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.product-lookup-list small { color: var(--muted); }
+.product-lookup-edit { display: inline-flex; gap: 5px; align-items: center; color: var(--green); font-size: 12px; white-space: nowrap; }
+.product-lookup-help { margin-top: 16px; line-height: 1.5; }
+.product-lookup .form-error { margin-top: 12px; }
+@media (max-width: 520px) {
+  .product-lookup { padding: 16px; }
+  .product-lookup form { align-items: stretch; flex-direction: column; }
+}
