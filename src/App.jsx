@@ -373,7 +373,7 @@ function App() {
     setCurrentUser(result.user); setPage(result.user.role === 'Packer' ? 'Packing' : 'Overview');
   };
   const handleRegister = async (payload) => api('/auth/register', { method: 'POST', body: JSON.stringify(payload) });
-  const handleLogout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setProducts([]); setProductTotal(0); setProductSummary(null); setProductsLoading(true); setProductsError(''); setActivity([]); setSearchResponse(null); setQuery(''); setOrders([]); setOrderCounts({ orders: 0, website: 0 }); setOverviewOrders(null); setPage('Overview'); setSessionNotice(''); } };
+  const handleLogout = async (alreadySignedOut = false) => { try { if (alreadySignedOut !== true) await api('/auth/logout', { method: 'POST' }); } finally { setCurrentUser(null); setProducts([]); setProductTotal(0); setProductSummary(null); setProductsLoading(true); setProductsError(''); setActivity([]); setSearchResponse(null); setQuery(''); setOrders([]); setOrderCounts({ orders: 0, website: 0 }); setOverviewOrders(null); setPage('Overview'); setSessionNotice(''); } };
   const saveProduct = async (payload) => {
     try {
       const { localRows = [], ...productPayload } = payload;
@@ -493,7 +493,7 @@ function App() {
       catch { /* periodic refresh reconciles stock */ }
     }
     setOrderModalOpen(false);
-    if (!offerUpiLink(result.order, payload)) setToast(result.message || (result.order.assignedName ? `Order assigned to ${result.order.assignedName} for packing.` : `Order ${result.order.orderNumber} created.`));
+    if (!offerUpiLink(result.order, payload)) setToast(result.message || (result.order.counterSale ? `Counter sale ${result.order.orderNumber} completed.` : result.order.assignedName ? `Order assigned to ${result.order.assignedName} for packing.` : `Order ${result.order.orderNumber} created.`));
   };
   const createQuickSale = async (payload) => {
     const result = await api('/orders', { method: 'POST', body: JSON.stringify(payload) });
@@ -504,7 +504,7 @@ function App() {
     setQuickSellProduct(null);
     if (!offerUpiLink(result.order, payload)) {
       if (result.order.status !== 'pending_approval') setInvoiceOrder(result.order);
-      setToast(result.message || `${result.order.items[0].sku} sold and assigned to ${result.order.assignedName}.`);
+      setToast(result.message || (result.order.counterSale ? `Counter sale ${result.order.orderNumber} completed.` : `${result.order.items[0].sku} sold and assigned to ${result.order.assignedName}.`));
     }
   };
   const approveSalesRequest = async (order, message) => { setOrders((old) => old.map((entry) => entry.id === order.id ? order : entry)); if (order.status !== 'pending_approval' || order.stockDeductedAt) { try { const productResult = await api(`/products?page=${productPage}&limit=${PRODUCT_PAGE_SIZE}`); setProducts(productResult.items); setProductTotal(productResult.total); } catch { /* inventory refresh reconciles stock after review */ } } setToast(message || `${order.orderNumber} review saved.`); };
@@ -549,7 +549,12 @@ function App() {
     } catch (failure) { setToast(failure.message); throw failure; }
     finally { setSettingsSaving(false); }
   };
-  const addTeamMember = async (user) => { try { const result = await api('/users', { method: 'POST', body: JSON.stringify(user) }); setUsers((old) => [...old, result.user]); setTeamDraft(null); setTeamError(''); setToast(`Team member added · temporary password: ${result.temporaryPassword}`); } catch (failure) { setTeamError(failure.message); } };
+  const addTeamMember = async (user) => { try { const result = await api('/users', { method: 'POST', body: JSON.stringify(user) }); setUsers((old) => [...old, result.user]); setTeamDraft(null); setTeamError(''); setToast('Team member added.'); } catch (failure) { setTeamError(failure.message); } };
+  const resetTeamPassword = async (user, password, adminPassword) => {
+    await api(`/users/${encodeURIComponent(user.id)}/password`, { method: 'PATCH', body: JSON.stringify({ password, adminPassword }) });
+    if (user.id === currentUser.id) await handleLogout(true);
+    setToast(`Password reset for ${user.name}. Existing sessions were signed out.`);
+  };
   const changeTeamRole = async (id, role) => { try { const result = await api(`/users/${encodeURIComponent(id)}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }); setUsers((old) => old.map((user) => user.id === id ? result.user : user)); setToast(`Role updated for ${result.user.name}`); } catch (failure) { setToast(failure.message); } };
   const changeTeamWarehouse = async (id, warehouse) => { try { const result = await api(`/users/${encodeURIComponent(id)}/warehouse`, { method: 'PATCH', body: JSON.stringify({ warehouse }) }); setUsers((old) => old.map((user) => user.id === id ? result.user : user)); setToast(`Warehouse updated for ${result.user.name}`); } catch (failure) { setToast(failure.message); } };
   const approveUser = async (id) => { try { const result = await api(`/users/${encodeURIComponent(id)}/approval`, { method: 'PATCH', body: JSON.stringify({ approved: true }) }); setUsers((old) => old.map((user) => user.id === id ? result.user : user)); setToast(`Approved account for ${result.user.name}`); } catch (failure) { setToast(failure.message); } };
@@ -666,7 +671,7 @@ function App() {
         {page === 'VIN Decoder' && canInquire(currentUser) && <VinDecoderPage categories={productCategories} />}
         {page === 'Locations' && <Locations products={products} racks={racks} rackWarehouse={rackWarehouse} setRackWarehouse={setRackWarehouse} newRack={newRack} setNewRack={setNewRack} canAddRack={canEdit} onAddRack={addRack} />}
         {page === 'Sticker labels' && <><section className="page-heading"><div><h1>Sticker labels</h1><p>Create custom product labels and print them on your thermal printer.</p></div></section><iframe className="sticker-generator-frame" title="Sticker label generator" src="/sticker-gen-v2.html" /></>}
-        {page === 'Team' && currentUser.role === 'Admin' && <Team users={users} currentUserId={currentUser.id} canManage={canManageTeam} onRoleChange={changeTeamRole} onWarehouseChange={changeTeamWarehouse} onApprove={approveUser} onDelete={deleteTeamMember} onInvite={() => { setTeamError(''); setTeamDraft({ name: '', phone: '', email: '', role: 'Packer', warehouse: 'KG' }); }} />}
+        {page === 'Team' && currentUser.role === 'Admin' && <Team users={users} currentUserId={currentUser.id} canManage={canManageTeam} onRoleChange={changeTeamRole} onWarehouseChange={changeTeamWarehouse} onApprove={approveUser} onDelete={deleteTeamMember} onResetPassword={resetTeamPassword} onInvite={() => { setTeamError(''); setTeamDraft({ name: '', phone: '', email: '', role: 'Packer', warehouse: 'KG' }); }} />}
         {page === 'Activity' && currentUser.role === 'Admin' && <ActivityPage events={auditActivity.events} sessions={auditActivity.sessions} users={users} retentionDays={auditActivity.retentionDays} loading={auditLoading || usersLoading} />}
         {page === 'Deletion center' && currentUser.role === 'Admin' && <DeletionCenter />}
         {page === 'System settings' && currentUser.role === 'Admin' && <SystemSettingsPage settings={systemSettings} saving={settingsSaving} onSave={saveSystemSettings} />}

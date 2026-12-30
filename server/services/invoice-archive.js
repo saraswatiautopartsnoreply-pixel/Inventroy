@@ -65,6 +65,7 @@ export async function createInvoiceArchive({ type, id, snapshot, origin, storage
   // The document content identifies an archive. Host and PDF layout changes should
   // never create a second stored bill for the same content.
   const archiveKey = digest(JSON.stringify({ type, id, snapshot, location: storage.location || 'default' }));
+  const pdfFormat = 6;
   const qrBase = publicBase || origin;
   let existing = await Archive.findOne({ archiveKey }).lean();
   if (!existing) {
@@ -76,7 +77,7 @@ export async function createInvoiceArchive({ type, id, snapshot, origin, storage
     if (existing.status !== 'ready' || +new Date(existing.expiresAt) <= +now) {
       throw Object.assign(new Error('This archive is being prepared or expired. Please retry shortly.'), { status: 409 });
     }
-    if (existing.qrBase === qrBase && existing.pdfFormat === 4) return existing;
+    if (existing.qrBase === qrBase && existing.pdfFormat === pdfFormat) return existing;
     // Refresh the PDF in the same archive when the QR address or layout changes.
     // A new B2 version is uploaded before the old version is removed.
     const locked = await Archive.findOneAndUpdate({ _id: existing._id, status: 'ready' },
@@ -94,7 +95,7 @@ export async function createInvoiceArchive({ type, id, snapshot, origin, storage
       await verifyPublicPdf(directUrl);
       const previous = { fileId: existing.storageFileId, fileName: existing.storageFileName };
       const update = { status: 'ready', storageFileId: uploaded.fileId, storageFileName: fileName,
-        sha256: digest(pdf), qrBase, pdfFormat: 4 };
+        sha256: digest(pdf), qrBase, pdfFormat };
       await Archive.updateOne({ _id: existing._id }, { $set: update, ...(previous.fileId ? { $push: { pendingDeletes: previous } } : {}) });
       if (previous.fileId) {
         try {
@@ -136,7 +137,7 @@ export async function createInvoiceArchive({ type, id, snapshot, origin, storage
       throw Object.assign(new Error('Backblaze could not store the QR bill. Check the server bucket permissions and try again, or print without QR.'), { status: 502, cause });
     }
     await verifyPublicPdf(directUrl);
-    const update = { status: 'ready', storageFileId: uploaded.fileId, storageFileName: fileName, storageLocation: storage.location || 'default', sha256: digest(pdf), qrBase, pdfFormat: 4 };
+    const update = { status: 'ready', storageFileId: uploaded.fileId, storageFileName: fileName, storageLocation: storage.location || 'default', sha256: digest(pdf), qrBase, pdfFormat };
     await Archive.updateOne({ _id: row._id }, { $set: update });
     return { ...row.toObject(), ...update };
   } catch (error) {

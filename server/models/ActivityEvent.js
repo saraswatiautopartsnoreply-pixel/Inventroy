@@ -10,6 +10,7 @@ const activityItemSchema = new mongoose.Schema({
   gstIncluded: { type: Boolean, default: false },
   complimentarySale: { type: Boolean, default: false },
   gstRate: { type: Number, min: 0 },
+  noGst: { type: Boolean, default: false },
   gstAmount: { type: Number, min: 0, default: 0 },
 }, { _id: false });
 

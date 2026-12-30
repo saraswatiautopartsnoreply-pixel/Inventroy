@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { purchaseSettlement } from './purchase-entries.js';
+import { isNoGstInvoice } from '../../shared/invoice-tax.js';
 
 const require = createRequire(import.meta.url);
 // PDFKit's font subsetter can fail on composite glyphs in the WOFF2 web font.
@@ -35,7 +36,7 @@ export function invoiceSnapshot(type, entry, profile = {}, compact = false, cata
       return { description: compact ? brand || 'Brand not recorded' : item.name || item.sku || 'Item',
         detail: compact ? category || 'Category not recorded' : [item.sku, brand, category].filter(Boolean).join(' · '),
         quantity: Number(item.quantity || 0), unit: item.unit || 'PCS', unitPrice: Number(sale ? item.unitPrice : item.unitCost) || 0,
-        gstRate: item.gstRate, gstIncluded: sale ? item.gstIncluded : true,
+        gstRate: item.gstRate, noGst: sale && Boolean(item.noGst), gstIncluded: sale ? item.gstIncluded : true,
         total: sale ? Number(item.lineTotal || 0) : Math.round(Number(item.unitCost || 0) * 100) * Number(item.quantity || 0) / 100 };
     }),
     totals: sale ? [['Taxable subtotal', entry.subtotal], ...(entry.discountAmount > 0 ? [['Discount', -entry.discountAmount]] : []),
@@ -49,6 +50,7 @@ export function invoiceSnapshot(type, entry, profile = {}, compact = false, cata
 }
 
 export async function renderInvoicePdf(invoice, verificationUrl) {
+  const hideGst = invoice.title === 'Sales invoice' && isNoGstInvoice(invoice.items);
   const qr = QRCode.create(verificationUrl, { errorCorrectionLevel: 'M' }).modules;
   const doc = new PDFDocument({ size: 'A4', margin: 42, bufferPages: true, compress: true, info: { Title: invoice.title + ' ' + invoice.reference } });
   const chunks = [];
@@ -62,7 +64,10 @@ export async function renderInvoicePdf(invoice, verificationUrl) {
   };
   const rule = y => doc.strokeColor(line).lineWidth(0.7).moveTo(left, y).lineTo(right, y).stroke();
   // Keep headings and values in the same column bounds in every PDF.
-  const columns = {
+  const columns = hideGst ? {
+    number: [48, 20], description: [72, 249], quantity: [326, 55],
+    price: [386, 90], value: [482, 67],
+  } : {
     number: [48, 20], description: [72, 210], quantity: [294, 52],
     price: [347, 85], gst: [436, 45], value: [482, 67],
   };
@@ -72,7 +77,7 @@ export async function renderInvoicePdf(invoice, verificationUrl) {
   };
   const tableHead = y => {
     doc.rect(left, y, right - left, 24).fill('#e8f0f4');
-    [['#', 'number'], ['Item description', 'description'], ['Qty', 'quantity'], ['Unit price', 'price'], ['GST', 'gst'], ['Value', 'value']]
+    [['#', 'number'], ['Item description', 'description'], ['Qty', 'quantity'], ['Unit price', 'price'], ...(!hideGst ? [['GST', 'gst']] : []), ['Amount', 'value']]
       .forEach(([label, column]) => columnText(label, column, y + 6, { bold: true, size: 8, color: accent }));
     return y + 29;
   };
@@ -100,17 +105,19 @@ export async function renderInvoicePdf(invoice, verificationUrl) {
   for (const [index, item] of invoice.items.entries()) {
     doc.font('regular').fontSize(9);
     const description = item.description + (item.detail ? '\n' + item.detail : '');
-    const height = Math.max(24, doc.heightOfString(description, { width: 210, lineGap: 1 }) + 10);
+    const height = Math.max(24, doc.heightOfString(description, { width: columns.description[1], lineGap: 1 }) + 10);
     if (y + height > bottom) { doc.addPage(); y = tableHead(42); }
     columnText(index + 1, 'number', y + 3, { size: 8, color: muted });
     columnText(description, 'description', y + 3);
     columnText(item.quantity + ' ' + item.unit, 'quantity', y + 3, { size: 8 });
     columnText(amount(item.unitPrice), 'price', y + 3, { size: 8 });
-    columnText(item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ''), 'gst', y + 3, { size: 8 });
+    if (!hideGst) columnText(item.noGst || item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ''), 'gst', y + 3, { size: 8 });
     columnText(amount(item.total), 'value', y + 3, { size: 8 });
     y += height; rule(y);
   }
-  const summary = [...invoice.totals, [invoice.grandLabel, invoice.grandTotal], ...invoice.payment];
+  const totals = hideGst ? invoice.totals.filter(([label]) => label !== 'GST total')
+    .map(([label, value]) => [label === 'Taxable subtotal' ? 'Subtotal' : label, value]) : invoice.totals;
+  const summary = [...totals, [invoice.grandLabel, invoice.grandTotal], ...invoice.payment];
   const needed = summary.length * 19 + 145;
   if (y + needed > bottom) { doc.addPage(); y = 42; }
   y += 14;

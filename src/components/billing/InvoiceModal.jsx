@@ -3,6 +3,7 @@ import { warehouses } from '../../data.js';
 import { Modal } from '../Modal.jsx';
 import { InvoiceDocument } from './InvoiceDocument.jsx';
 import { api } from '../../services/api.js';
+import { isNoGstInvoice } from '../../../shared/invoice-tax.js';
 
 export function InvoiceModal({ order, onClose, ledgerContext }) {
   const [catalog, setCatalog] = useState(null);
@@ -31,11 +32,12 @@ export function InvoiceModal({ order, onClose, ledgerContext }) {
     return items.map(item => ({ ...item, brand: item.brand || resolved.get(item.sku)?.brand || '',
       category: item.category || resolved.get(item.sku)?.category || '' }));
   };
+  const hideGst = isNoGstInvoice(items);
   const totals = [
-    { label: 'Taxable subtotal', value: order.subtotal },
+    { label: hideGst ? 'Subtotal' : 'Taxable subtotal', value: order.subtotal },
     ...(order.discountAmount > 0 ? [{ label: 'Discount', value: -order.discountAmount }] : []),
     ...(order.shippingAmount > 0 ? [{ label: 'Shipping', value: order.shippingAmount }] : []),
-    { label: 'GST total', value: order.taxAmount }
+    ...(!hideGst ? [{ label: 'GST total', value: order.taxAmount }] : [])
   ];
   return <Modal title="Sales invoice" onClose={onClose} wide>
     <InvoiceDocument title="Sales invoice" number={order.invoiceNumber} date={order.createdAt}
@@ -47,7 +49,7 @@ export function InvoiceModal({ order, onClose, ledgerContext }) {
         { label: 'Warehouse', value: warehouses.find(w => w.code === order.warehouse)?.name || order.warehouse },
         { label: 'Payment', value: [order.paymentStatus || 'unpaid', order.paymentMethod?.replaceAll('_', ' ')].filter(Boolean).join(' · ') }
       ]}
-      items={items} loadCompactItems={loadCompactItems} archiveDocument={order.id ? { type: 'sales', id: order.id } : null}
+      items={items} hideGst={hideGst} loadCompactItems={loadCompactItems} archiveDocument={order.id ? { type: 'sales', id: order.id } : null}
       totals={totals} grandLabel="Invoice total" grandTotal={order.total}
       payment={[{ label: 'Amount paid', value: order.amountPaid || 0 },
         { label: 'Balance due', value: order.balanceDue ?? Math.max(0, order.total - (order.amountPaid || 0)), emphasis: true }]}

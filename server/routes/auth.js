@@ -272,6 +272,47 @@ export function registerAuthRoutes(context) {
     } catch (error) { next(error); }
   });
   
+  const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false,
+    keyGenerator: request => `admin-password-reset:${request.user.id}`,
+    message: { error: 'Too many password reset attempts. Try again later.' },
+  });
+  app.patch('/api/users/:id/password', requireAuth, requireAdmin, passwordResetLimiter, async (request, response, next) => {
+    try {
+      const password = request.body?.password;
+      const adminPassword = request.body?.adminPassword;
+      if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
+        return response.status(400).json({ error: 'Use at least 12 characters and no more than 72 UTF-8 bytes for the new password.' });
+      }
+      if (typeof adminPassword !== 'string' || !adminPassword || Buffer.byteLength(adminPassword, 'utf8') > 72) {
+        return response.status(400).json({ error: 'Enter your current admin password to confirm.' });
+      }
+      const targetId = String(request.params.id || '');
+      if (context.dataSource === 'mongodb' && !mongoose.isValidObjectId(targetId)) return response.status(404).json({ error: 'Team member not found.' });
+      const admin = context.dataSource === 'mongodb' ? await User.findById(request.user.id).select('passwordHash role active approved').lean()
+        : context.demoUserStore.find(user => user.id === request.user.id);
+      const verified = admin && admin.role === 'Admin' && admin.active !== false && admin.approved !== false &&
+        (context.dataSource === 'mongodb' ? await verifyPassword(adminPassword, admin.passwordHash) : admin.password === adminPassword);
+      if (!verified) return response.status(403).json({ error: 'Your admin password could not be verified.' });
+      let target;
+      if (context.dataSource === 'mongodb') {
+        const passwordHash = await bcrypt.hash(password, 12);
+        target = await User.findByIdAndUpdate(targetId, { $set: { passwordHash, activeSessionId: null, sessionExpiresAt: null } }, { returnDocument: 'before' }).select('name activeSessionId').lean();
+      } else {
+        target = context.demoUserStore.find(user => user.id === targetId);
+        if (target) { target.password = password; }
+      }
+      if (!target) return response.status(404).json({ error: 'Team member not found.' });
+      if (context.dataSource !== 'mongodb') { const sessionId = target.activeSessionId; target.activeSessionId = null; target.sessionExpiresAt = null;
+        try { await endUserSession(sessionId, 'admin_password_reset'); } catch (error) { console.warn('Could not record password reset session end:', error.message); }
+      } else {
+        try { await endUserSession(target.activeSessionId, 'admin_password_reset'); } catch (error) { console.warn('Could not record password reset session end:', error.message); }
+      }
+      if (targetId === request.user.id) response.clearCookie(sessionCookie, { httpOnly: true, secure: production, sameSite: 'lax', path: '/' });
+      return response.json({ ok: true });
+    } catch (error) { return next(error); }
+  });
+
   app.patch('/api/users/:id/role', requireAuth, requireAdmin, async (request, response, next) => {
     try {
       const role = request.body.role;

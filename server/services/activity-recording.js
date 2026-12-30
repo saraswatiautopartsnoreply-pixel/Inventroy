@@ -7,7 +7,7 @@ export function createActivityServices(dependencies, state, services) {
     return {
       eventKey: `${type}:${orderId}`, type, actorId: actor.id, actorName: actor.name, actorRole: actor.role,
       warehouse: value.warehouse, orderId, orderNumber: value.orderNumber, customerName: value.customer?.name || '',
-      source: value.source || 'manual', items: (value.items || []).map((item) => ({ sku: item.sku, name: item.name, unit: item.unit || 'PCS', quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal, gstIncluded: Boolean(item.gstIncluded), complimentarySale: Boolean(item.complimentarySale), gstRate: item.gstRate, gstAmount: Number(item.gstAmount || 0) })),
+      source: value.source || 'manual', items: (value.items || []).map((item) => ({ sku: item.sku, name: item.name, unit: item.unit || 'PCS', quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal, gstIncluded: Boolean(item.gstIncluded), noGst: Boolean(item.noGst), complimentarySale: Boolean(item.complimentarySale), gstRate: item.gstRate, gstAmount: Number(item.gstAmount || 0) })),
       total: Number(value.total || 0), occurredAt: new Date(), expiresAt: new Date(Date.now() + auditRetentionMs),
     };
   }

@@ -13,7 +13,7 @@ export const invoiceDate = value => value && !Number.isNaN(+new Date(value))
   ? new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 export function InvoiceDocument({ title, number, date, metadata = [], recipientLabel, recipient, recipientDetails = [],
-  items, totals, grandLabel, grandTotal, payment, notes, ledgerContext, onClose, actions, loadCompactItems, archiveDocument, printLabel = 'Print / save PDF' }) {
+  items, totals, grandLabel, grandTotal, payment, notes, ledgerContext, onClose, actions, loadCompactItems, archiveDocument, hideGst = false, printLabel = 'Print / save PDF' }) {
   const profile = useInvoiceProfile(), ref = useRef(null);
   const [printOptions, setPrintOptions] = useState(false);
   return <>
@@ -33,10 +33,10 @@ export function InvoiceDocument({ title, number, date, metadata = [], recipientL
       </section>
       {ledgerContext && <div className="id-ledger"><strong>{ledgerContext.label} · {fmt(ledgerContext.amount)}</strong>
         <span>{[ledgerContext.reference, invoiceDate(ledgerContext.date), ledgerContext.method?.replaceAll('_', ' ')].filter(Boolean).join(' · ')}</span></div>}
-      <div className="id-table-wrap"><table className="id-lines"><thead><tr><th scope="col">#</th><th scope="col">Item description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">GST</th><th scope="col">Line value</th></tr></thead>
+      <div className="id-table-wrap"><table className="id-lines"><thead><tr><th scope="col">#</th><th scope="col">Item description</th><th scope="col">Qty</th><th scope="col">Unit price</th>{!hideGst && <th scope="col">GST</th>}<th scope="col">Amount</th></tr></thead>
         <tbody>{items.map((item, i) => <tr key={item.key || i}><td>{i + 1}</td><td><strong>{item.name || item.sku || 'Item'}</strong>
           {item.detail && <small>{item.detail}</small>}</td><td>{item.quantity} {item.unit || 'PCS'}</td><td>{fmt(item.unitPrice)}</td>
-          <td>{item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ' added')}</td><td>{fmt(item.lineTotal)}</td></tr>)}</tbody></table></div>
+          {!hideGst && <td>{item.noGst || item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ' added')}</td>}<td>{fmt(item.lineTotal)}</td></tr>)}</tbody></table></div>
       <div className="id-summary"><div className="id-summary-box">
         {totals.map(item => <div key={item.label}><span>{item.label}</span><b>{fmt(item.value)}</b></div>)}
         <div className="id-grand"><strong>{grandLabel}</strong><strong>{fmt(grandTotal)}</strong></div>

@@ -1,0 +1,70 @@
+.team-workspace { display: grid; gap: 14px; color: var(--ink); }
+.team-heading { margin-bottom: 0 !important; align-items: end; }
+.team-eyebrow { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 5px; }
+.team-summary { display: grid; grid-template-columns: minmax(185px, 1.6fr) repeat(3, minmax(105px, 1fr)); align-items: stretch; overflow: hidden; border-radius: 10px; background: #20344c; color: #f5f8fc; border: 1px solid #354b65; }
+.team-summary > div, .team-summary > button { padding: 13px 17px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.team-summary > :not(:first-child) { border-left: 1px solid #43566d; }
+.team-summary small { color: #c2d0e1; font-size: 11px; font-weight: 500; }
+.team-summary b { color: #fff; font-size: 22px; line-height: 1.1; font-weight: 700; }
+.team-summary .team-summary-title { flex-direction: row; align-items: center; justify-content: start; gap: 10px; }
+.team-summary-title > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: #354d69; color: #c8ddff; }
+.team-summary-title > div { display: grid; gap: 3px; }
+.team-summary-title strong { font-size: 15px; }
+.team-summary .team-pending { background: transparent; color: inherit; border-top: 0; border-right: 0; border-bottom: 0; text-align: left; cursor: pointer; }
+.team-pending:hover, .team-pending:focus-visible { background: #304761; }
+.team-directory { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.team-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+.team-toolbar .team-search { display: flex; align-items: center; gap: 7px; flex: 1 1 220px; min-width: 0; padding: 0 10px; height: 36px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--surface); }
+.team-search input { background: transparent; border: 0; color: var(--ink); width: 100%; min-width: 0; outline: none; font-size: 13px; }
+.team-search:focus-within { outline: 2px solid #3979d5; outline-offset: 1px; }
+.team-toolbar select, .team-data-table select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 12px; }
+.team-table-caption { display: flex; align-items: center; gap: 9px; padding: 9px 14px; font-size: 13px; }
+.team-table-caption span { color: var(--muted); font-size: 11px; }
+.team-table-caption button { margin-left: auto; background: none; border: 0; color: var(--primary, #2166cb); cursor: pointer; font-size: 12px; }
+.team-workspace .team-table { border: 0; border-radius: 0; box-shadow: none; }
+.team-data-table { width: 100%; border-collapse: collapse; text-align: left; min-width: 700px; }
+.team-data-table th { padding: 9px 14px; background: color-mix(in srgb, var(--surface), var(--line) 55%); color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .045em; }
+.team-data-table td { padding: 9px 14px; border-top: 1px solid var(--line); vertical-align: middle; font-size: 13px; }
+.team-data-table tbody tr:hover { background: color-mix(in srgb, var(--surface), var(--line) 20%); }
+.team-person { display: flex; align-items: center; gap: 9px; min-width: 160px; }
+.team-person .avatar { width: 34px; height: 34px; flex: none; font-size: 12px; font-weight: 700; background: #dce9fa; color: #245da9; }
+.team-person > div { min-width: 0; }
+.team-person strong { color: var(--ink); font-size: 13px; }
+.team-person small { display: block; color: var(--muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.team-person .you-label { margin-left: 5px; font-size: 10px; }
+.team-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.team-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.team-status.active { background: #e0f2e8; color: #19663c; }
+.team-status.pending { background: #fff0d4; color: #875800; }
+.team-status.inactive { background: #e6e9ee; color: #526071; }
+.team-actions { display: flex; align-items: center; gap: 5px; }
+.team-action { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 11px; cursor: pointer; }
+.team-action:hover { background: color-mix(in srgb, var(--surface), var(--line) 50%); }
+.team-action.danger { color: #bc3838; }
+.team-empty { display: grid; justify-items: center; gap: 7px; padding: 24px; color: var(--muted); font-size: 13px; }
+.team-empty strong { color: var(--ink); }
+.team-role-guide { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: 10px 14px; }
+.team-role-guide summary { color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.team-role-guide > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
+.team-role-guide article { display: grid; gap: 3px; font-size: 12px; }
+.team-role-guide article span { color: var(--muted); }
+.team-reset-form { display: grid; gap: 12px; padding: 16px 20px 20px; }
+.team-reset-target { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; }
+.team-reset-target span, .team-reset-form p { color: var(--muted); font-size: 12px; }
+.team-reset-form p { margin: 0; }
+@media (max-width: 760px) {
+  .team-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .team-summary .team-summary-title { grid-column: 1 / -1; border-bottom: 1px solid #43566d; }
+  .team-summary > div, .team-summary > button { padding: 10px; }
+  .team-summary > :nth-child(2) { border-left: 0; }
+  .team-role-guide > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-workspace .team-table { overflow: visible; }
+  .team-data-table, .team-data-table tbody { display: block; min-width: 0; }
+  .team-data-table thead { display: none; }
+  .team-data-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 12px; gap: 8px; border-top: 1px solid var(--line); }
+  .team-data-table td { display: grid; align-content: start; gap: 4px; padding: 0; border: 0; }
+  .team-data-table td:first-child { grid-column: 1 / -1; }
+  .team-data-table td:not(:first-child)::before { content: attr(data-label); color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+  .team-data-table select { width: 100%; min-width: 0; }
+  .team-data-table .team-status { justify-self: start; }
+}

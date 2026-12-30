@@ -12,7 +12,7 @@ const userSessionSchema = new mongoose.Schema({
   sessionExpiresAt: { type: Date, default: null },
   endedAt: { type: Date, default: null },
   durationSeconds: { type: Number, default: 0 },
-  endReason: { type: String, enum: ['logout', 'connection_lost', 'admin_removed', 'replaced', 'expired', null], default: null },
+  endReason: { type: String, enum: ['logout', 'connection_lost', 'admin_removed', 'admin_password_reset', 'replaced', 'expired', null], default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });
 

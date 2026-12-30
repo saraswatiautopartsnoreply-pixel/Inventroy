@@ -250,6 +250,8 @@ export function registerSalesRoutes(context) {
       const salesRequest = request.user.role === 'Sales Person';
       if (!salesRequest && !canManage(request.user)) return response.status(403).json({ error: 'Sales Person or Store Manager access required.' });
       const warehouse = String(request.body.warehouse || '').toUpperCase();
+      const counterSale = request.body.counterSale === true;
+      if (counterSale && (salesRequest || !canManageWarehouse(request.user, warehouse))) return response.status(403).json({ error: 'Only an Admin or the warehouse Store Manager can complete a counter sale.' });
       if (!salesRequest && !canManageWarehouse(request.user, warehouse)) return response.status(403).json({ error: 'Store managers can sell only from their assigned warehouse.' });
       const customer = { name: String(request.body.customer?.name || '').trim(), email: String(request.body.customer?.email || '').trim(), phone: String(request.body.customer?.phone || '').trim(), address: String(request.body.customer?.address || '').trim(), gstin: String(request.body.customer?.gstin || '').trim() };
       let customerAccountId = '';
@@ -288,8 +290,8 @@ export function registerSalesRoutes(context) {
       }
       const requestedPacker = String(request.body.packerId || '').trim();
       let packer = null;
-      if (!salesRequest && !requestedPacker) return response.status(400).json({ error: 'Assign this order to an approved packer at the selected warehouse.' });
-      if (requestedPacker) {
+      if (!salesRequest && !counterSale && !requestedPacker) return response.status(400).json({ error: 'Assign this order to an approved packer at the selected warehouse.' });
+      if (requestedPacker && !counterSale) {
         const found = context.dataSource === 'mongodb'
           ? await User.findOne({ _id: requestedPacker, active: true, approved: { $ne: false }, role: 'Packer', warehouse }).select('name phone email role warehouse approved active').lean()
           : context.demoUserStore.find((user) => user.id === requestedPacker && user.role === 'Packer' && user.approved !== false && user.active !== false && user.warehouse === warehouse);
@@ -312,12 +314,13 @@ export function registerSalesRoutes(context) {
         const complimentarySale = Boolean(line.complimentarySale);
         if (unitPrice === 0 && !complimentarySale) return response.status(400).json({ error: `Mark ${product.sku} as a complimentary sale to sell it for ₹0.` });
         if (unitPrice > 0 && complimentarySale) return response.status(400).json({ error: `Complimentary sale is only valid when ${product.sku} is priced at ₹0.` });
-        if (line.gstRate != null && !isGstRate(line.gstRate)) return response.status(400).json({ error: "GST rate must be 5% or 18%." });
-        const gstRate = productGstRate(line.gstRate ?? product.gstRate);
-        const gstIncluded = Boolean(line.gstIncluded ?? line.priceIncludesGst ?? product.priceIncludesGst);
+        const noGst = line.noGst === true;
+        if (!noGst && line.gstRate != null && !isGstRate(line.gstRate)) return response.status(400).json({ error: "GST rate must be 5% or 18%." });
+        const gstRate = noGst ? 0 : productGstRate(line.gstRate ?? product.gstRate);
+        const gstIncluded = !noGst && Boolean(line.gstIncluded ?? line.priceIncludesGst ?? product.priceIncludesGst);
         if (line.updateCatalogPrice) updateCatalogPriceSkus.add(product.sku);
         const { lineTotal, taxableAmount } = lineGstAmounts(unitPrice * quantity, gstIncluded, gstRate);
-        orderItems.push({ productId: context.dataSource === 'mongodb' ? product._id : product.id, sku: product.sku, name: productLabel(product), brand: product.brand, category: product.category || '', unit: product.unit || 'PCS', quantity, unitPrice, lineTotal, taxableAmount, gstIncluded, gstRate, gstAmount: money(gstIncluded ? lineTotal - taxableAmount : taxableAmount * gstRate / 100), complimentarySale, updateCatalogPrice: Boolean(line.updateCatalogPrice && !salesRequest), approvalStatus: salesRequest ? 'pending' : '', allocations: [] });
+        orderItems.push({ productId: context.dataSource === 'mongodb' ? product._id : product.id, sku: product.sku, name: productLabel(product), brand: product.brand, category: product.category || '', unit: product.unit || 'PCS', quantity, unitPrice, lineTotal, taxableAmount, gstIncluded, gstRate, noGst, gstAmount: money(gstIncluded ? lineTotal - taxableAmount : taxableAmount * gstRate / 100), complimentarySale, updateCatalogPrice: Boolean(line.updateCatalogPrice && !salesRequest), approvalStatus: salesRequest ? 'pending' : '', allocations: [] });
       }
       const { subtotal, discountAmount, taxRate, taxAmount, total, lineTaxAmounts } = calculateGstTotals(orderItems, request.body.discountAmount, shippingAmount);
       orderItems.forEach((item, index) => { item.gstAmount = lineTaxAmounts[index]; });
@@ -329,8 +332,9 @@ export function registerSalesRoutes(context) {
         }
       }
       const amountPaid = requestUpiLink ? 0 : Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
-      const initialStatus = salesRequest ? 'pending_approval' : 'ready_to_pack';
-      const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
+      const initialStatus = salesRequest ? 'pending_approval' : counterSale ? 'completed' : 'ready_to_pack';
+      const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : counterSale ? 'Counter sale created' : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
+      if (counterSale) { order.counterSale = true; order.statusHistory = []; }
       if (customerAccountId) order.customerAccountId = customerAccountId;
       if (requestUpiLink) order.paymentLinkPreference = 'upi';
       if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
@@ -340,18 +344,18 @@ export function registerSalesRoutes(context) {
           return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` });
         }
         const saved = await saveWithOrderReferences(order, createOrderNumber,
-          () => createAssignedOrder(order, packer, allowZeroStockSales, updateCatalogPriceSkus));
-        notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
+          () => createAssignedOrder(order, packer, allowZeroStockSales, updateCatalogPriceSkus, counterSale ? request.user : null));
+        if (!counterSale) notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
         await invalidateSearchCache();
         return response.status(201).json({ order: saved });
       }
       const saved = { ...order, id: `o-${Date.now()}`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (salesRequest) { context.demoOrders.unshift(saved); return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` }); }
-      reserveDemoOrder(saved, packer, allowZeroStockSales);
-      for (const item of saved.items) if (updateCatalogPriceSkus.has(item.sku)) { const product = context.demoProductStore.find((entry) => entry.sku === item.sku); if (product) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); } }
+      reserveDemoOrder(saved, counterSale ? request.user : packer, allowZeroStockSales, counterSale);
+      for (const item of saved.items) if (updateCatalogPriceSkus.has(item.sku)) { const product = context.demoProductStore.find((entry) => entry.sku === item.sku); if (product) { product.price = item.unitPrice; if (!item.noGst) { product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); } } }
       context.demoOrders.unshift(saved);
       await recordActivityEvent('sale_created', saved, request.user);
-      notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
+      if (!counterSale) notifyPacker(packer, saved).catch((error) => console.warn('Packing push notification failed:', error.message));
       await invalidateSearchCache();
       return response.status(201).json({ order: normalizeOrder(saved) });
     } catch (error) { return next(error); }
@@ -400,7 +404,7 @@ export function registerSalesRoutes(context) {
             if (decision === 'approved' && packer) {
               const product = item.productId ? await Product.findById(item.productId).session(session) : await Product.findOne({ sku: item.sku }).session(session);
               if (!product) throw Object.assign(new Error(`Product ${item.sku} no longer exists.`), { status: 409 });
-              if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); }
+              if (item.updateCatalogPrice) { product.price = item.unitPrice; if (!item.noGst) { product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); } }
               applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
               await product.save({ session });
               await context.consumeReservedStock({ items: [item] }, session);
@@ -445,7 +449,7 @@ export function registerSalesRoutes(context) {
         if (decision === 'approved' && packer) {
           const product = context.demoProductStore.find((entry) => entry.sku === item.sku);
           if (!product) throw Object.assign(new Error(`Product ${item.sku} no longer exists.`), { status: 409 });
-          if (item.updateCatalogPrice) { product.price = item.unitPrice; product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); }
+          if (item.updateCatalogPrice) { product.price = item.unitPrice; if (!item.noGst) { product.priceIncludesGst = item.gstIncluded; product.gstRate = productGstRate(item.gstRate); } }
           applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
           context.consumeDemoStock({ items: [item] });
           order.stockDeductedAt = new Date().toISOString();

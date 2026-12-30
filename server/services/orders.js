@@ -82,7 +82,7 @@ export function createOrderServices(dependencies, state, services) {
       return result;
     } finally { await session.endSession(); }
   }
-  async function createAssignedOrder(orderData, user, allowZeroStockSales, updateCatalogPriceSkus = new Set()) {
+  async function createAssignedOrder(orderData, user, allowZeroStockSales, updateCatalogPriceSkus = new Set(), counterUser = null) {
     const session = await mongoose.startSession();
     try {
       let result;
@@ -93,14 +93,23 @@ export function createOrderServices(dependencies, state, services) {
           if (!product) throw Object.assign(new Error(`Product ${item.sku} no longer exists.`), { status: 409 });
           if (updateCatalogPriceSkus.has(item.sku)) {
             product.price = item.unitPrice;
-            product.priceIncludesGst = item.gstIncluded;
-            product.gstRate = productGstRate(item.gstRate);
+            if (!item.noGst) {
+              product.priceIncludesGst = item.gstIncluded;
+              product.gstRate = productGstRate(item.gstRate);
+            }
           }
           applyOrderReservation(product, item, order.warehouse, allowZeroStockSales);
           await product.save({ session });
         }
-        order.status = 'accepted'; order.assignedTo = user.id; order.assignedName = user.name;
-        order.statusHistory.push({ status: 'accepted', userId: user.id, userName: user.name, note: 'Assigned by the store manager for packing' });
+        if (counterUser) {
+          await consumeReservedStock(order, session);
+          order.stockDeductedAt = new Date();
+          order.status = 'completed';
+          order.statusHistory.push({ status: 'completed', userId: counterUser.id, userName: counterUser.name, note: 'Counter sale completed; stock deducted' });
+        } else {
+          order.status = 'accepted'; order.assignedTo = user.id; order.assignedName = user.name;
+          order.statusHistory.push({ status: 'accepted', userId: user.id, userName: user.name, note: 'Assigned by the store manager for packing' });
+        }
         await order.save({ session });
         await recordActivityEvent('sale_created', order, { id: order.createdById, name: order.createdByName, role: order.createdByRole }, session);
         result = normalizeOrder(order);
@@ -108,7 +117,7 @@ export function createOrderServices(dependencies, state, services) {
       return result;
     } finally { await session.endSession(); }
   }
-  function reserveDemoOrder(order, user, allowZeroStockSales = false) {
+  function reserveDemoOrder(order, user, allowZeroStockSales = false, counterSale = false) {
     const unreservedSkus = [];
     for (const item of order.items) {
       if (item.allocations?.length) continue;
@@ -118,8 +127,15 @@ export function createOrderServices(dependencies, state, services) {
       catch (error) { if (error.status !== 409) throw error; unreservedSkus.push(item.sku); }
     }
     if (unreservedSkus.length) order.notes = `Stock was not reserved for unmapped or unavailable items: ${[...new Set(unreservedSkus)].join(', ')}`;
-    order.status = 'accepted'; order.assignedTo = user.id; order.assignedName = user.name;
-    order.statusHistory.push({ status: 'accepted', userId: user.id, userName: user.name, note: 'Accepted for packing', at: new Date() });
+    if (counterSale) {
+      consumeDemoStock(order);
+      order.stockDeductedAt = new Date().toISOString();
+      order.status = 'completed'; order.assignedTo = ''; order.assignedName = '';
+      order.statusHistory.push({ status: 'completed', userId: user.id, userName: user.name, note: 'Counter sale completed; stock deducted', at: new Date() });
+    } else {
+      order.status = 'accepted'; order.assignedTo = user.id; order.assignedName = user.name;
+      order.statusHistory.push({ status: 'accepted', userId: user.id, userName: user.name, note: 'Accepted for packing', at: new Date() });
+    }
     return order;
   }
   async function updateOrderStatus(orderId, target, user) {
