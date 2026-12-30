@@ -61,10 +61,19 @@ export async function renderInvoicePdf(invoice, verificationUrl) {
       .text(String(value ?? ''), x, y, { width, align: options.align || 'left', lineGap: 1 });
   };
   const rule = y => doc.strokeColor(line).lineWidth(0.7).moveTo(left, y).lineTo(right, y).stroke();
+  // Keep headings and values in the same column bounds in every PDF.
+  const columns = {
+    number: [48, 20], description: [72, 210], quantity: [294, 52],
+    price: [347, 85], gst: [436, 45], value: [482, 67],
+  };
+  const columnText = (value, column, y, options = {}) => {
+    const [x, width] = columns[column];
+    text(value, x, y, width, { align: ['quantity', 'price', 'gst', 'value'].includes(column) ? 'center' : 'left', ...options });
+  };
   const tableHead = y => {
     doc.rect(left, y, right - left, 24).fill('#e8f0f4');
-    [['#', 48, 20], ['Item description', 72, 210], ['Qty', 294, 52], ['Unit price', 349, 83], ['GST', 435, 45], ['Value', 482, 65]]
-      .forEach(([s, x, w]) => text(s, x, y + 6, w, { bold: true, size: 8, color: accent }));
+    [['#', 'number'], ['Item description', 'description'], ['Qty', 'quantity'], ['Unit price', 'price'], ['GST', 'gst'], ['Value', 'value']]
+      .forEach(([label, column]) => columnText(label, column, y + 6, { bold: true, size: 8, color: accent }));
     return y + 29;
   };
   doc.rect(left, 35, right - left, 3).fill(accent);
@@ -93,12 +102,12 @@ export async function renderInvoicePdf(invoice, verificationUrl) {
     const description = item.description + (item.detail ? '\n' + item.detail : '');
     const height = Math.max(24, doc.heightOfString(description, { width: 210, lineGap: 1 }) + 10);
     if (y + height > bottom) { doc.addPage(); y = tableHead(42); }
-    text(index + 1, 48, y + 3, 20, { size: 8, color: muted });
-    text(description, 72, y + 3, 210);
-    text(item.quantity + ' ' + item.unit, 294, y + 3, 52, { size: 8 });
-    text(amount(item.unitPrice), 347, y + 3, 85, { size: 8, align: 'right' });
-    text(item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ''), 436, y + 3, 45, { size: 8 });
-    text(amount(item.total), 482, y + 3, 67, { size: 8, align: 'right' });
+    columnText(index + 1, 'number', y + 3, { size: 8, color: muted });
+    columnText(description, 'description', y + 3);
+    columnText(item.quantity + ' ' + item.unit, 'quantity', y + 3, { size: 8 });
+    columnText(amount(item.unitPrice), 'price', y + 3, { size: 8 });
+    columnText(item.gstRate == null ? '—' : item.gstRate + '%' + (item.gstIncluded ? ' incl.' : ''), 'gst', y + 3, { size: 8 });
+    columnText(amount(item.total), 'value', y + 3, { size: 8 });
     y += height; rule(y);
   }
   const summary = [...invoice.totals, [invoice.grandLabel, invoice.grandTotal], ...invoice.payment];

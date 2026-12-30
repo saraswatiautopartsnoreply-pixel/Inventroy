@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, PackagePlus } from 'lucide-react';
+import { Check, PackagePlus, RefreshCw } from 'lucide-react';
 import { PurchaseForm } from './components/purchase/PurchaseForm.jsx';
 import { AdminDeleteButton } from './components/admin/AdminDeleteButton.jsx';
 import './purchases.css';
@@ -44,7 +44,7 @@ function PurchasePayments({ entry, api, onChanged }) {
   };
   const confirmed = ['received', 'direct_sent'].includes(entry.status);
   const legacyCustomer = Boolean(entry.customer || entry.customerSaleTotal != null || entry.customerPayments?.length);
-  return <details className="purchase-payments"><summary>Payments and balances · Supplier due {money(entry.settlement.supplier.duePaise / 100)}{legacyCustomer && entry.settlement.customer.duePaise != null ? ' · Customer due ' + money(entry.settlement.customer.duePaise / 100) : ''}</summary>
+  return <details className="purchase-payments"><summary>Payments · Supplier due {money(entry.settlement.supplier.duePaise / 100)}{legacyCustomer && entry.settlement.customer.duePaise != null ? ' · Customer due ' + money(entry.settlement.customer.duePaise / 100) : ''}</summary>
     <div className="purchase-payment-sides">{(legacyCustomer ? ['supplier', 'customer'] : ['supplier']).map(party => {
       const balance = entry.settlement[party], payments = entry[party + 'Payments'] || [];
       return <section key={party}><strong>{party === 'supplier' ? 'Supplier payable' : 'Customer receivable'}</strong>
@@ -101,16 +101,21 @@ function PurchaseRow({ entry, user, api, onChanged }) {
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   return <article className="purchase-row">
-    <div><strong>{lines && lines.length > 1 ? lines.length + ' products' : entry.brand + ' ' + entry.sku}</strong><small>{entry.number} · {entry.warehouse}</small><small>{lines && lines.length > 1 ? lines.map(line => line.sku).join(', ') : entry.name}</small></div>
-    <div><strong>{quantity} units</strong><small>Supplier total {money(entry.settlement.supplier.totalPaise / 100)}</small></div>
-    <div><strong>{entry.delivery === 'store' ? 'Store receipt' : 'Direct delivery'}</strong><small>{entry.customer || entry.supplier || 'Store stock'}</small></div>
-    <div><span className={'purchase-status ' + entry.status}>{labels[entry.status]}</span><small>{entry.createdByName} · {new Date(entry.createdAt).toLocaleDateString('en-IN')}</small></div>
+    <div className="purchase-row-main">
+      <div><strong>{lines && lines.length > 1 ? lines.length + ' products' : entry.brand + ' ' + entry.sku}</strong><small>{entry.number} · {entry.warehouse}</small></div>
+      <div><strong>{money(entry.settlement.supplier.totalPaise / 100)}</strong><small>{quantity} {quantity === 1 ? 'unit' : 'units'}</small></div>
+      <div><strong>{entry.delivery === 'store' ? 'Store receipt' : 'Direct delivery'}</strong><small>{entry.customer || entry.supplier || 'Store stock'}</small></div>
+      <div><span className={'purchase-status ' + entry.status}>{labels[entry.status]}</span><small>{entry.createdByName} · {new Date(entry.createdAt).toLocaleDateString('en-IN')}</small></div>
+      <div className="purchase-row-action">{user.role === 'Admin' && <AdminDeleteButton type="purchases" id={entry.id} label={entry.number} compact onDeleted={onChanged} />}</div>
+    </div>
+    <div className="purchase-row-disclosures">
     <details><summary>Entry details</summary><p>Supplier {entry.supplier || '—'} · Reference {entry.supplierReference || '—'}</p>
+      {!lines && entry.name && <p>{entry.name}</p>}
       {entry.customerAddress && <p className="purchase-buyer-address">Buyer address · {entry.customerAddress}</p>}
       {lines?.map(line => <p key={line.sku}><b>{line.brand} {line.sku}</b> · Bought {line.quantity} · {money(line.unitCost)} / unit cost{legacyCustomer && line.customerQuantity > 0 && ' · Buyer ' + line.customerQuantity + ' · ' + money(line.customerUnitPrice) + ' / buyer unit'}</p>)}
       {entry.notes && <p>{entry.notes}</p>}{entry.reviewedByName && <p>Reviewed by {entry.reviewedByName} {entry.rack && '· ' + entry.rack} {entry.reviewNote && '· ' + entry.reviewNote}</p>}</details>
     <PurchasePayments entry={entry} api={api} onChanged={onChanged} />
-    {user.role === 'Admin' && <AdminDeleteButton type="purchases" id={entry.id} label={entry.number} onDeleted={onChanged} />}
+    </div>
     {entry.status === 'pending' && ['Admin', 'Store Manager'].includes(user.role) && <div className="purchase-actions">
       <button className="button button-primary button-small" onClick={() => { setAction('confirm');
         setRecordPaid(Boolean(entry.supplierMethod && entry.supplierMethod !== 'credit' && entry.settlement.supplier.duePaise > 0));
@@ -144,10 +149,11 @@ export function PurchasesPage({ user, api }) {
   return <section className="purchases-page"><section className="page-heading"><div><h1>Purchase</h1><p>Manage supplier purchases and warehouse receipts.</p></div>
     <button className="button button-primary" onClick={() => setCreating(true)}><PackagePlus size={16} /> New purchase</button></section>
     {creating && <PurchaseForm user={user} api={api} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); setPage(1); setStatus(''); refresh(); }} />}
-    <div className="purchase-filter"><label className="field"><span>Status</span><select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">All entries</option>{Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><button className="button button-quiet" onClick={refresh}>Refresh</button></div>
+    <div className="purchase-filter"><label className="field"><span>Status</span><select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">All entries</option>{Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><button className="button button-quiet" onClick={refresh}><RefreshCw size={15} /> Refresh</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p className="helper-text">Loading purchases…</p> : !data.items.length ? <div className="empty-state"><strong>No purchase entries</strong><span>Create a purchase to receive stock from a supplier.</span></div>
-      : <div className="purchase-list">{data.items.map(entry => <PurchaseRow key={entry.id + '-' + entry.status} entry={entry} user={user} api={api} onChanged={refresh} />)}</div>}
+      : <div className="purchase-list"><div className="purchase-list-heading"><strong>Product / reference</strong><strong>Supplier total</strong><strong>Delivery / party</strong><strong>Status / recorded</strong><strong>Action</strong></div>
+        {data.items.map(entry => <PurchaseRow key={entry.id + '-' + entry.status} entry={entry} user={user} api={api} onChanged={refresh} />)}</div>}
     <footer className="audit-pagination"><span>Page {page} of {data.pages}</span><div><button className="button button-quiet button-small" disabled={page <= 1 || loading} onClick={() => setPage(n => n - 1)}>Previous</button><button className="button button-quiet button-small" disabled={page >= data.pages || loading} onClick={() => setPage(n => n + 1)}>Next</button></div></footer>
   </section>;
 }

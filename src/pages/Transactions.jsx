@@ -1,6 +1,6 @@
 import { AdminDeleteButton } from '../components/admin/AdminDeleteButton.jsx';
 import { Component, useEffect, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText, Link2, Plus, RefreshCw, Search, Warehouse } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, FileText, Link2, Plus, RefreshCw, Search, Warehouse } from 'lucide-react';
 import { api } from '../services/api.js';
 import { Modal } from '../components/Modal.jsx';
 import { PartyPicker } from '../components/accounts/PartyPicker.jsx';
@@ -100,10 +100,10 @@ function TransactionsContent({ user }) {
   };
   const selectView = value => { setView(value); setPage(1); setSide('all'); setSearch(''); setNotice(''); };
   const totals = data?.totals;
-  return <main className="transaction-page">
+  return <main className="transaction-page" data-view={view}>
     <header className="transaction-heading">
       <div><div className="transaction-eyebrow"><FileText size={15} /> Finance workspace</div><h1>Transactions</h1>
-        <p>Review document postings, recorded payments and pending Razorpay links by warehouse.</p></div>
+        <p>Review postings, payments and balances by warehouse.</p></div>
       <div className="transaction-actions"><button className="button button-quiet" onClick={() => { setNotice(''); reload(); }}><RefreshCw size={15} /> Reload</button>
         <button className="button button-primary" onClick={openNote}><Plus size={16} /> New note</button></div>
     </header>
@@ -130,13 +130,12 @@ function TransactionsContent({ user }) {
       {!data && !error && <p className="transaction-empty">Loading transactions…</p>}
       {data?.truncated && <p className="transaction-notice" role="status">The source limit was reached and totals may be incomplete. Narrow the warehouse{['documents', 'cash'].includes(view) ? ' or date range' : ''}.</p>}
       {totals && view !== 'balances' && <>
-        <div className="transaction-metrics">
+        <div className="transaction-metrics" aria-label="Transaction totals">
           {[['Credit', money(totals.credit), ArrowDownLeft], ['Debit', money(totals.debit), ArrowUpRight],
             ['Net credit − debit', money(totals.credit - totals.debit), FileText], ['Entries', totals.count.toLocaleString('en-IN'), FileText]].map(([label, value, Icon]) =>
             <article key={label}><span><Icon size={15} /> {label}</span><strong>{value}</strong></article>)}
         </div>
-        <p className="transaction-explainer">{view === 'documents' ? 'Sales are credits and purchases are debits. Notes adjust document reporting only.' : 'Recorded receipts are credits and supplier payments are debits. Online snapshots use the last update time.'} Totals follow the current filters.</p>
-        {view === 'documents' && <p className="transaction-explainer">Credit notes: {totals.notes.credit} · Debit notes: {totals.notes.debit} (includes reversals)</p>}
+        <p className="transaction-explainer">{view === 'documents' ? 'Sales are credits and purchases are debits.' : 'Receipts are credits and supplier payments are debits. Online snapshots use the last update time.'} {view === 'documents' && `Credit notes ${totals.notes.credit} · Debit notes ${totals.notes.debit} (includes reversals).`} Totals follow the current filters.</p>
         {warehouse === 'ALL' && Object.keys(totals.warehouses).length > 0 && <div className="transaction-warehouse-summary">
           {Object.entries(totals.warehouses).sort(([a], [b]) => a.localeCompare(b)).map(([w, t]) =>
             <button key={w} onClick={() => resetPage(setWarehouse, w)}><span><Warehouse size={14} /> {w}</span><strong>{t.count} entries</strong><small>Cr {money(t.credit)} · Dr {money(t.debit)}</small>{view === 'documents' && <small>{t.notes.credit} credit notes · {t.notes.debit} debit notes</small>}</button>)}
@@ -152,21 +151,21 @@ function TransactionsContent({ user }) {
         {warehouse === 'ALL' && <div className="transaction-warehouse-summary">{Object.entries(totals.warehouses).map(([w, t]) =>
           <button key={w} onClick={() => resetPage(setWarehouse, w)}><span><Warehouse size={14} /> {w}</span><strong>{t.count} balances</strong><small>Receivable {money(t.receivable)} · Payable {money(t.payable)}</small></button>)}</div>}
       </>}
-      {view === 'links' && data && <div className="transaction-metrics"><article><span>Pending links</span><strong>{data.total}</strong></article>
+      {view === 'links' && data && <><div className="transaction-metrics transaction-metrics-links"><article><span>Pending links</span><strong>{data.total}</strong></article>
         <article><span>Outstanding on links</span><strong>{money(Object.values(data.warehouses).reduce((sum, w) => sum + w.outstanding, 0))}</strong></article>
-        {warehouse === 'ALL' && Object.entries(data.warehouses).map(([w, t]) => <article key={w}><span>{w}</span><strong>{t.count} links</strong><small>{money(t.outstanding)} outstanding</small></article>)}</div>}
+        </div>{warehouse === 'ALL' && Object.keys(data.warehouses).length > 0 && <div className="transaction-warehouse-summary">{Object.entries(data.warehouses).map(([w, t]) => <button key={w} onClick={() => resetPage(setWarehouse, w)}><span><Warehouse size={14} /> {w}</span><strong>{t.count} {t.count === 1 ? 'link' : 'links'}</strong><small>{money(t.outstanding)} outstanding</small></button>)}</div>}</>}
       {view === 'links' && <p className="transaction-explainer"><Link2 size={15} /> Active unpaid and partially paid links across all dates. Verification checks Razorpay before updating payment status.</p>}
-      {data && (data.items.length ? <div className="transaction-table-wrap"><table className="transaction-table">
+      {data && (data.items.length ? <div className="transaction-table-wrap"><div className="transaction-table-heading"><strong>{({ documents: 'Document postings', cash: 'Cash movements', balances: 'Open balances', links: 'Pending payment links' })[view]}</strong><span>{data.items.length} shown</span></div><table className="transaction-table">
         <thead><tr><th>Reference / type</th><th>Party</th><th>Warehouse</th><th>Date</th><th>{view === 'links' ? 'Link amount' : 'Amount'}</th><th>Action</th></tr></thead>
         <tbody>{data.items.map(row => <tr key={row.id}>
           <td data-label="Reference"><strong>{row.reference || '—'}</strong><small>{view === 'links' ? activeStatuses[row.status] || row.status : view === 'balances' ? (row.side === 'receivable' ? 'Receivable' : 'Payable') : row.kind}</small>{row.detail && <small>{row.detail}</small>}</td>
           <td data-label="Party">{row.party || '—'}</td><td data-label="Warehouse">{row.warehouse}</td>
           <td data-label="Date">{dateLabel(row.date)}</td>
           <td data-label="Amount"><strong>{money(row.amountPaise)}</strong>{view === 'links' && <small>{money(Math.max(0, row.amountPaise - row.paidPaise))} outstanding</small>}{['documents', 'cash'].includes(view) && row.side && <small className={'transaction-side ' + row.side}>{row.side === 'credit' ? 'Credit' : 'Debit'}</small>}</td>
-          <td data-label="Action">{user.role === 'Admin' && row.noteId && <AdminDeleteButton type="notes" id={row.noteId} label={row.reference} compact onDeleted={reload} />}{user.role === 'Admin' && view === 'links' && <AdminDeleteButton type={row.type === 'order' ? 'orderLinks' : 'links'} id={row.id} label={row.reference} compact onDeleted={reload} />}{view === 'links' && /^https:\/\//i.test(row.url || '') ? <><a href={row.url} target="_blank" rel="noopener noreferrer">Open link</a>
+          <td data-label="Action"><div className="transaction-row-actions">{user.role === 'Admin' && row.noteId && <AdminDeleteButton type="notes" id={row.noteId} label={row.reference} compact onDeleted={reload} />}{user.role === 'Admin' && view === 'links' && <AdminDeleteButton type={row.type === 'order' ? 'orderLinks' : 'links'} id={row.id} label={row.reference} compact onDeleted={reload} />}{view === 'links' && /^https:\/\//i.test(row.url || '') ? <><a href={row.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> Open link</a>
             {row.warehouse === 'UNASSIGNED' && row.type === 'standalone' && user.role === 'Admin' && <button className="text-button" onClick={() => { setForm({ warehouse: 'SPB' }); setFormError(''); setDialog({ type: 'assign', row }); }}>Assign warehouse</button>}</>
             : row.noteId && !row.isReversal && !row.reversed ? <button className="text-button" onClick={() => openReverse(row)}>Reverse</button>
-              : row.reversed ? <small>Reversed</small> : '—'}</td>
+              : row.reversed ? <small>Reversed</small> : '—'}</div></td>
         </tr>)}</tbody>
       </table></div> : <p className="transaction-empty">No matching {view === 'links' ? 'pending links' : view === 'balances' ? 'open balances' : 'transactions'} found.</p>)}
       {data && data.pages > 1 && <footer className="transaction-pagination"><button className="button button-quiet" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={15} /> Previous</button>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
 import { api } from '../services/api.js';
 import { Modal } from '../components/Modal.jsx';
 import { LedgerDocumentModal } from '../components/accounts/LedgerDocumentModal.jsx';
@@ -149,14 +149,18 @@ export function AccountsPage({ user }) {
         <details className="account-chooser" ref={chooserRef}>
           <summary><span><small>Account</small><strong>{selected?.name || 'Select a party'}</strong></span><ChevronDown size={17} /></summary>
           <div className="account-chooser-panel">
+            <div className="account-chooser-controls">
             <label className="account-search"><Search size={17} /><input aria-label="Search accounts" placeholder="Name, phone or GSTIN" value={search} onChange={e => { setSearch(e.target.value); setListPage(1); }} /></label>
+            <div className="account-chooser-filters">
             <select aria-label="Party type" value={type} onChange={e => { setType(e.target.value); setListPage(1); }}><option value="all">All parties</option>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
             <label className="inline-check"><input type="checkbox" checked={inactive} onChange={e => { setInactive(e.target.checked); setListPage(1); }} /> Include inactive</label>
+            </div>
             {listError && <p className="form-error" role="alert">{listError}</p>}
+            </div>
             {!list && <p>Loading accounts…</p>}
             {list?.items.length === 0 && <p>No matching accounts.</p>}
-            <div className="account-list">{list?.items.map(account => <button key={account.id} className={selected?.id === account.id ? 'selected' : ''} onClick={() => choose(account)}>
-              <strong>{account.name}</strong><small>{types[account.type]}{!account.active && ' · Inactive'}</small></button>)}</div>
+            <div className="account-list">{list?.items.map(account => <button key={account.id} title={account.name} aria-pressed={selected?.id === account.id} className={selected?.id === account.id ? 'selected' : ''} onClick={() => choose(account)}>
+              <span><strong>{account.name}</strong><small>{types[account.type]}{!account.active && ' · Inactive'}</small></span>{selected?.id === account.id && <Check size={15} aria-hidden="true" />}</button>)}</div>
             {list?.pages > 1 && <div className="account-pager"><button disabled={listPage <= 1} onClick={() => setListPage(p => p - 1)} aria-label="Previous directory page"><ChevronLeft size={16} /></button>{listPage} / {list.pages}<button disabled={listPage >= list.pages} onClick={() => setListPage(p => p + 1)} aria-label="Next directory page"><ChevronRight size={16} /></button></div>}
           </div>
         </details>

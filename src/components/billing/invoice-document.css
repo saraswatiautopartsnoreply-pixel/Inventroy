@@ -37,11 +37,13 @@
 .id-lines th { background: #eaf1f5; color: #29485b; font-size: 11px; text-transform: uppercase; letter-spacing: .35px; padding: 10px 9px; }
 .id-lines td { padding: 11px 9px; border-top: 1px solid var(--rule); vertical-align: top; }
 .id-lines tbody tr:nth-child(even) { background: #f7fafb; }
-.id-lines td:nth-child(n+3), .id-lines th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.id-lines td:nth-child(n+3), .id-lines th:nth-child(n+3) { text-align: center; white-space: nowrap; }
+.id-lines td:nth-child(n+3) { font-variant-numeric: tabular-nums; }
 .id-lines small { display: block; margin-top: 2px; font-size: 11px; }
 .id-summary { display: flex; justify-content: flex-end; margin: 15px 0 20px; }
 .id-summary-box { width: min(100%, 330px); }
 .id-summary-box > div { display: flex; justify-content: space-between; gap: 14px; padding: 5px 10px; }
+.id-summary-box > div > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .id-summary-box > div span { color: var(--muted); }
 .id-summary-box .id-grand { margin: 5px 0; padding: 10px; background: #eaf1f5; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 16px; }
 .id-summary-box .id-due { font-weight: 700; color: var(--accent); }
