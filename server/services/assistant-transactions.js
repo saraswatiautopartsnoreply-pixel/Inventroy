@@ -1,11 +1,10 @@
-import { assistantWindow, isLanguageFollowup } from './inventory-assistant.js';
+import { assistantWindow, isAssistantPeriod, isLanguageFollowup } from './inventory-assistant.js';
 import { loadTransactions, loadTransactionBalances, transactionScope, WAREHOUSES } from './transactions.js';
 
-const periods = ['all', 'today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d'];
 const money = paise => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(paise || 0) / 100);
 
 export function validateTransactionPlan(plan) {
-  if (!plan || !['documents', 'cash', 'balances', 'links'].includes(plan.view) || !periods.includes(plan.period)
+  if (!plan || !['documents', 'cash', 'balances', 'links'].includes(plan.view) || !isAssistantPeriod(plan.period)
     || !['ALL', ...WAREHOUSES].includes(plan.warehouse) || !['all', 'credit', 'debit'].includes(plan.side)
     || !['all', 'credit', 'debit'].includes(plan.noteType || 'all')
     || typeof plan.query !== 'string' || plan.query.length > 80) return null;
@@ -27,11 +26,11 @@ export function localTransactionPlan(question, previous = null) {
   const balances = ledger && /outstanding|receivable|payable|बकाया|देय/.test(q);
   const follow = previous && /^(?:and|what about|how about|aur|और)\s+(?:today|yesterday|last|this|kal|aaj|pichh|[0-9]|आज|कल|पिछल)/i.test(q);
   if (!notes && !ledger && !cash && !follow) return null;
-  const days = q.match(/\b(7|30|60|90|120|150|180|210)\s*(?:days?|din)\b/);
+  const days = q.match(/\b(\d+)\s*(?:days?|din(?:on|o)?|दिन)/);
   const months = q.match(/\b([1-7])\s*(?:months?|mahine)\b/);
   const duration = days ? Number(days[1]) : months ? Number(months[1]) * 30 : 0;
   const period = /yesterday|\bkal\b|कल/.test(q) ? 'yesterday' : /today|\baaj\b|आज/.test(q) ? 'today'
-    : periods.includes(duration + 'd') ? duration + 'd' : /week|hafte|हफ्ते/.test(q) ? '7d'
+    : isAssistantPeriod(duration + 'd') ? duration + 'd' : /week|hafte|हफ्ते/.test(q) ? '7d'
       : /month|mahine|महीने/.test(q) ? '30d' : /all time|all history|all time|sara data|सभी/.test(q) ? 'all'
         : follow ? previous.period : '30d';
   const noteType = /credit\s*notes?|क्रेडिट नोट/.test(q) && !/debit\s*notes?|डेबिट नोट/.test(q) ? 'credit'

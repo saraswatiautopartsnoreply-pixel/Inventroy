@@ -1,4 +1,4 @@
-import { assistantWindow, isLanguageFollowup } from './inventory-assistant.js';
+import { assistantWindow, isAssistantPeriod, isLanguageFollowup } from './inventory-assistant.js';
 import { creditBalance, creditScope, indiaDate } from './credit-buyers.js';
 import { groupCreditOrders, loadCreditOrderMetadata } from './checkout-credit.js';
 import { purchaseScope, purchaseSettlement } from './purchase-entries.js';
@@ -24,7 +24,7 @@ const statuses = {
 
 export function validateBusinessArgs(args) {
   if (!args || !Object.hasOwn(statuses, args.area) || !statuses[args.area].includes(args.status)
-    || !['all', 'today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d'].includes(args.period)
+    || !isAssistantPeriod(args.period)
     || !['ALL', 'KG', 'SPB', 'BG', 'PB'].includes(args.warehouse) || !['supplier', 'customer', 'both'].includes(args.side)
     || typeof args.query !== 'string' || args.query.length > 80) return null;
   return { ...args, query: args.query.trim() };
@@ -152,7 +152,7 @@ export function localBusinessPlan(question, previous = null) {
   const months = q.match(/\b(\d+)\s*(?:months?|mahine)\b|(\d+)\s*महीन/);
   const duration = days ? Number(days[1] || days[2]) : months ? Number(months[1] || months[2]) * 30 : 0;
   const period = /yesterday|कल/.test(q) ? 'yesterday' : /today|आज|aaj/.test(q) ? 'today'
-    : [7, 30, 60, 90, 120, 150, 180, 210].includes(duration) ? `${duration}d` : /week|hafte/.test(q) ? '7d' : 'all';
+    : isAssistantPeriod(duration + 'd') ? `${duration}d` : /week|hafte/.test(q) ? '7d' : 'all';
   const warehouse = String(question).toUpperCase().match(/\b(KG|SPB|BG|PB)\b/)?.[1] || 'ALL';
   const name = (area === 'credit' && question.match(/\b(?:does|did)\s+([\p{L}][\p{L}\p{M} .'-]{1,60}?)\s+(?:owe|owed|still owe)\b/iu)?.[1])
     || question.match(/\b(?:for|of)\s+([\p{L}][\p{L}\p{M} .'-]{1,60}?)(?=\s+(?:today|yesterday|last|in|please)\b|[?.,]|$)/iu)?.[1]

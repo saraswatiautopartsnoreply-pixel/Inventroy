@@ -1,4 +1,4 @@
-import { assistantWindow } from './inventory-assistant.js';
+import { assistantWindow, isAssistantPeriod } from './inventory-assistant.js';
 
 const ONLINE_MS = 5 * 60_000;
 
@@ -11,15 +11,17 @@ export function isNewTeamMemberQuestion(question) {
 
 export function isNewTeamProductFollowup(question) {
   const q = String(question || '');
+  // Remove collective references before looking for an explicit seller name.
+  // "in dono ne" refers to the previous users, while "Rahul ne" names a seller.
+  const sellerCheck = q.replace(/\b(?:(?:in|un|ye|wo|woh)\s+)?(?:dono|dono ne|logon|logo|sabhi|sab)\s+ne\b|\b(?:inhone|unhone|dono ne)\b|(?:इन|उन|ये|वो)\s+(?:दोनों|लोगों)\s+ने/giu, ' ');
   return /\b(?:products?|items?|parts?|product|samaan|maal)\b|प्रोडक्ट|उत्पाद|सामान/i.test(q)
     && /\b(?:sell|sold|sales?|becha|bechi|wo|woh|usne|uske|they|their|those|that)\b|\b(?:konsa|kaunsa|kaunse|which|what)\s+(?:products?|items?|parts?)\b|बेचा|बेची|उसने|वो/i.test(q)
     && !/\b(?:stock|available|purchase|supplier|inventory|price|cost|top|most|best|overall|everyone)\b|स्टॉक|खरीद/i.test(q)
-    && !/\bby\s+(?!(?:them|these|those|the new)\b)\p{L}|\b(?:did|has|have)\s+(?!(?:they|he|she|those|the|we|new)\b)\p{L}|\b\p{L}+\s+ne\b/iu.test(q);
+    && !/\bby\s+(?!(?:them|these|those|the new)\b)\p{L}|\b(?:did|has|have)\s+(?!(?:they|he|she|those|the|we|new)\b)\p{L}|\b\p{L}+\s+ne\b/iu.test(sellerCheck);
 }
 
 export function validateNewTeamPlan(value) {
-  const periods = ['today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d', 'all'];
-  return value && periods.includes(value.period) ? { period: value.period } : null;
+  return value && isAssistantPeriod(value.period) ? { period: value.period } : null;
 }
 
 export function formatNewTeamMembers(users, events, label, includeSales, truncated = false) {

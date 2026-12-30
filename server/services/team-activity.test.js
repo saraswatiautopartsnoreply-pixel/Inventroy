@@ -5,6 +5,43 @@ import { formatNewTeamMembers, formatTeamActivity, isNewTeamMemberQuestion, isNe
 import { registerInventoryAssistantRoutes } from '../routes/inventory-assistant.js';
 import { runInventoryAgent } from './inventory-gemini-agent.js';
 
+test('Hinglish plural follow-up uses the new-user sales report and Gemini narration', async () => {
+  const question = 'in dono ne jo jo product sell kiye hai mujhe baato';
+  assert.equal(isNewTeamProductFollowup(question), true);
+  assert.equal(isNewTeamProductFollowup('Rahul ne konsa product sell kiya?'), false);
+  const key = process.env.GEMINI_API_KEY, originalFetch = globalThis.fetch;
+  let calls = 0, sent;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    let handler;
+    const now = Date.now();
+    registerInventoryAssistantRoutes({ app: { post: (_path, ...handlers) => { handler = handlers.at(-1); } },
+      requireAuth() {}, rateLimit: () => () => {}, dataSource: 'demo',
+      demoUserStore: [{ id: 'a', name: 'MANSI 2720', createdAt: new Date(now - 1000) },
+        { id: 'b', name: 'Bhavya', createdAt: new Date(now - 86400000) },
+        { id: 'c', name: 'Older', createdAt: new Date(now - 20 * 86400000) }],
+      demoActivityEvents: ['a', 'b', 'c'].map((actorId, index) => ({ actorId, type: 'sale_created',
+        occurredAt: new Date(now - 1000), items: [{ sku: 'SKU' + index, name: 'Product ' + index, quantity: 1, lineTotal: 100 }] })) });
+    const ask = body => handler({ user: { role: 'Admin' }, body }, { set() {}, status() { return this; }, json(x) { return x; } }, error => { throw error; });
+    const first = await ask({ question: 'mujhe bato kiya koi or new user add hue hai inventory m' });
+    process.env.GEMINI_API_KEY = 'test';
+    globalThis.fetch = async (_url, options) => {
+      calls++;
+      sent = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
+      return Response.json({ candidates: [{ content: { parts: [{ text: sent.allowedAnswers[0] }] } }] });
+    };
+    const result = await ask({ question, previousNewTeam: first.newTeamPlan });
+    assert.equal(calls, 1);
+    assert.equal(result.source, 'gemini');
+    assert.deepEqual(result.rows.map(row => row.label).sort(), ['Product 0', 'Product 1']);
+    assert.match(sent.report.note, /Selected accounts: 2/);
+    assert.doesNotMatch(JSON.stringify(sent), /MANSI|Bhavya|Older/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (key === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = key;
+  }
+});
+
 test('new-user product follow-ups stay within the selected account cohort', async () => {
   for (const question of ['or wo product kiya tha', 'konsa product sell kiya tha', 'What products did they sell?']) {
     assert.equal(isNewTeamProductFollowup(question), true, question);

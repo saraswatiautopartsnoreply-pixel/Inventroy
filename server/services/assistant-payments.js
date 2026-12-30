@@ -1,8 +1,7 @@
-import { assistantWindow } from './inventory-assistant.js';
+import { assistantWindow, isAssistantPeriod } from './inventory-assistant.js';
 import { creditScope } from './credit-buyers.js';
 import { explicitPartyQuery } from './assistant-party-query.js';
 
-const periods = ['all', 'today', 'yesterday', '7d', '30d', '60d', '90d', '120d', '150d', '180d', '210d'];
 const warehouses = ['ALL', 'KG', 'SPB', 'BG', 'PB'];
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 const clean = value => String(value || '').trim().toLowerCase();
@@ -10,7 +9,7 @@ const activeLink = status => ['created', 'issued', 'partially_paid'].includes(cl
 const within = (date, window) => !window || (date && +new Date(date) >= +window.$gte && +new Date(date) < +(window.$lt || new Date(+window.$lte + 1)));
 
 export function validatePaymentPlan(input) {
-  if (!input || !['received', 'links', 'pending'].includes(input.mode) || !periods.includes(input.period)
+  if (!input || !['received', 'links', 'pending'].includes(input.mode) || !isAssistantPeriod(input.period)
     || !warehouses.includes(input.warehouse) || typeof input.query !== 'string' || input.query.length > 80) return null;
   return { mode: input.mode, period: input.period, warehouse: input.warehouse, query: input.query.trim() };
 }
@@ -28,11 +27,11 @@ export function localPaymentPlan(question, previous = null) {
       || /sales|stock|packing|purchase|orders?|credit|बिक्री|खरीद/.test(q)) return null;
   } else if (!link && !received && !pending && !/show|list|history|details|batao|baatao|बताओ/.test(q)) return null;
   const followup = /^(?:and|or|aur|what about|how about|kis ki|kiski|in hindi|hindi|english|और|हिंदी)/.test(q);
-  const days = q.match(/\b(7|30|60|90|120|150|180|210)\s*(?:days?|din|दिन)\b/);
+  const days = q.match(/\b(\d+)\s*(?:days?|din(?:on|o)?|दिन)/);
   const months = q.match(/\b([1-7])\s*(?:months?|mahine)\b/);
   const duration = days ? Number(days[1]) : months ? Number(months[1]) * 30 : 0;
   const period = /yesterday|\bkal\b|कल/.test(q) ? 'yesterday' : /today|\baaj\b|आज/.test(q) ? 'today'
-    : periods.includes(duration + 'd') ? duration + 'd' : /week|hafte/.test(q) ? '7d' : /month|mahine/.test(q) ? '30d' : (followup ? previous?.period : null) || 'all';
+    : isAssistantPeriod(duration + 'd') ? duration + 'd' : /week|hafte/.test(q) ? '7d' : /month|mahine/.test(q) ? '30d' : (followup ? previous?.period : null) || 'all';
   const warehouse = String(question).toUpperCase().match(/\b(KG|SPB|BG|PB)\b/)?.[1] || (followup ? previous?.warehouse : null) || 'ALL';
   const named = explicitPartyQuery(question) || String(question).match(/\b(?:for|from|by|of)\s+(?:order\s+)?([a-z][a-z0-9 .'-]{1,55}?)(?=\s+(?:today|yesterday|last|in|pending|received)\b|[?,]|$)/i)?.[1]
     || String(question).match(/^([a-z][a-z .'-]{1,55}?)\s+(?:ne|ki|ka)\s+(?:kitni|kitna|payment|paise)/i)?.[1]

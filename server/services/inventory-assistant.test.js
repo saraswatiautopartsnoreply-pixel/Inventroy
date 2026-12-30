@@ -29,7 +29,8 @@ test('classifies common questions and rejects invented product names', async () 
   const plan = await planAssistantQuestion('sales of 12345 yesterday', { apiKey: '' });
   assert.deepEqual(plan, { intent: 'sales', period: 'yesterday', product: '12345', seller: '' });
   assert.equal(validateAssistantPlan({ intent: 'sales', period: 'today', product: 'invented' }, 'sales today'), null);
-  assert.equal(validateAssistantPlan({ intent: 'sales', period: '500d', product: '' }, 'sales'), null);
+  assert.equal(validateAssistantPlan({ intent: 'sales', period: '500d', product: '' }, 'sales').period, '500d');
+  assert.equal(validateAssistantPlan({ intent: 'sales', period: '3651d', product: '' }, 'sales'), null);
 });
 
 test('uses Gemini only for a bounded plan and falls back on failure', async () => {
