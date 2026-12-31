@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Check, ChevronDown, Link2, MessageCircle, QrCode, ReceiptText, Search, Wallet } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, CircleAlert, IndianRupee, Link2, MessageCircle, QrCode, ReceiptText, Search, Users, Wallet } from 'lucide-react';
 import { whatsappNumber } from '../shared/whatsapp-number.js';
 import { UpiRequestModal } from './components/payments/UpiRequestModal.jsx';
 import { AdminDeleteButton } from './components/admin/AdminDeleteButton.jsx';
@@ -94,6 +94,7 @@ function BuyerCard({ buyer, api, onChanged, admin }) {
         : <button className="button button-quiet button-small credit-whatsapp" type="button" onClick={() => openMode('phone')}><MessageCircle size={14} /> Add phone</button>)}
       {outstanding && <button className="button button-quiet button-small" type="button" onClick={() => { openMode('date'); setDueDate(buyer.dueDate || ''); }}><CalendarDays size={14} /> Due date</button>}
       {outstanding && buyer.paymentLinkActive && <button className="button button-quiet button-small" type="button" disabled={busy} onClick={verifyLink}>{busy ? 'Verifying…' : 'Verify with Razorpay'}</button>}
+      {admin && <AdminDeleteButton type="sales" id={buyer.id} onDeleted={onChanged} />}
     </div>
     {error && <p className="form-error credit-row-error" role="alert">{error}</p>}
     {notice && <p className="credit-sharing-note credit-row-form" role="status">{notice}</p>}
@@ -117,7 +118,6 @@ function BuyerCard({ buyer, api, onChanged, admin }) {
         {outstanding && <button className="text-button" type="button" onClick={() => openMode('phone')}>Edit WhatsApp number</button>}
       </div>
     </details>
-    {admin && <AdminDeleteButton type="sales" id={buyer.id} label={buyer.orderNumber} onDeleted={onChanged} />}
     {upiOpen && <UpiRequestModal api={api} buyer={buyer} initialAmount={upiOpen.amount} request={upiOpen.request} onClose={() => setUpiOpen(false)} onChanged={onChanged} />}
   </article>;
 }
@@ -142,15 +142,18 @@ export function CreditBuyersPage({ api, user }) {
     return () => { active = false; window.clearTimeout(timer); };
   }, [api, filter, query, page, revision]);
   return <section className="credit-buyers-page">
-    <section className="page-heading"><div><h1>Credit Buyer</h1><p>Track pay-later sales, due dates and payments received.</p></div>
+    <section className="page-heading"><div><div className="credit-eyebrow"><Wallet size={15} /> Receivables</div><h1>Credit Buyer</h1><p>Track pay-later sales, due dates and payments received.</p></div>
       <button className="button button-quiet" type="button" onClick={() => setRevision(n => n + 1)} disabled={loading}>Refresh</button></section>
-    <div className="credit-summary"><div><span>Matching sales</span><strong>{data.summary.count || 0}</strong></div>
-      <div><span>Sale total</span><strong>{money(data.summary.total)}</strong></div><div><span>Received</span><strong>{money(data.summary.paid)}</strong></div>
-      <div><span>Outstanding</span><strong>{money(data.summary.due)}</strong></div><div><span>Overdue sales</span><strong>{data.summary.overdue || 0}</strong></div></div>
+    <div className="credit-summary" aria-label="Credit sales summary">{[
+      ['Matching sales', data.summary.count || 0, ReceiptText], ['Sale total', money(data.summary.total), IndianRupee],
+      ['Received', money(data.summary.paid), Check], ['Outstanding', money(data.summary.due), Wallet],
+      ['Overdue sales', data.summary.overdue || 0, CircleAlert],
+    ].map(([label, value, Icon]) => <div className="credit-metric" key={label}><span className="credit-metric-icon"><Icon size={18} /></span><div><span>{label}</span><strong>{value}</strong></div></div>)}</div>
     <div className="credit-filter-bar"><label className="sales-history-search"><Search size={16} /><input aria-label="Search credit buyers" placeholder="Search buyer, phone or order" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></label>
       <label className="field"><span>Show</span><select aria-label="Filter credit sales" value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}>
         <option value="outstanding">Outstanding</option><option value="overdue">Overdue</option><option value="paid">Paid</option><option value="all">All credit sales</option>
-      </select></label></div>
+      </select></label>{(query || filter !== 'outstanding') && <button type="button" className="credit-reset" onClick={() => { setQuery(''); setFilter('outstanding'); setPage(1); }}>Reset</button>}</div>
+    <div className="credit-register-title"><Users size={16} /><h2>Buyer register</h2></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p className="helper-text">Loading credit buyers…</p> : !data.items.length && !error ? <div className="empty-state"><strong>No matching credit sales</strong><span>Select Credit / pay later when selling to add a buyer here.</span></div>
       : <div className="credit-groups">{data.items.map(group => <section className="credit-group" key={group.id + '-' + revision}>

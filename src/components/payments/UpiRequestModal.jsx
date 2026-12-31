@@ -100,7 +100,7 @@ export function UpiRequestModal({ api, buyer, user, request: initialRequest, ini
   const number = whatsappNumber(request?.phone);
   const message = request && `Pay ${money(request.amountPaise).replace(/\.00$/, '')}\n${shareUrl}`;
   const close = () => { if (busy) return; if (changed) onChanged?.(); onClose(); };
-  return <Modal title="UPI payment link" onClose={close}>
+  return <Modal title="UPI payment link" className="upi-payment-modal" onClose={close}>
     {!request ? <form className="upi-request-form" onSubmit={create}>
       <p>Generate a QR and payment link using your business UPI ID from System settings.</p>
       <label className="field"><span>Amount (₹)</span><input type="number" required min="0.01" step="0.01" max={buyer?.balanceDue} value={amount} onChange={e => setAmount(e.target.value)} /></label>

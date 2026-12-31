@@ -7,3 +7,19 @@
 .upi-verify { padding: 12px; border: 1px solid #d8e2e9; border-radius: 6px; }
 .upi-verify label:not(.field) { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
 .upi-panel { margin-bottom: 20px; }
+
+.modal.upi-payment-modal { width: min(100%, 560px); background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.upi-payment-modal > .modal-header { position: sticky; top: 0; z-index: 2; height: 54px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.upi-payment-modal > .modal-header h2 { font-family: inherit; font-size: 19px; }
+.upi-payment-modal .upi-request-form, .upi-payment-modal .upi-request-details { padding: 16px 18px; gap: 12px; }
+.upi-payment-modal .field > span { font-size: 12px; color: var(--muted); }
+.upi-payment-modal .field input, .upi-payment-modal .field select { height: 38px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.upi-payment-modal .credit-sharing-note { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.upi-payment-modal .upi-request-form > p:first-child { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.upi-payment-modal .modal-actions { margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.upi-payment-modal .upi-request-total, .upi-payment-modal .upi-verify { background: color-mix(in srgb, var(--surface), var(--line) 25%); color: var(--ink); border: 1px solid var(--line); }
+@media (max-width: 480px) {
+  .upi-payment-modal .upi-request-form, .upi-payment-modal .upi-request-details { padding: 12px; }
+  .upi-payment-modal > .modal-header { padding: 0 12px; }
+  .upi-payment-modal .modal-actions { flex-wrap: wrap; }
+}

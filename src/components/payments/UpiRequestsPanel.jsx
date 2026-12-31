@@ -19,7 +19,7 @@ export function UpiRequestsPanel({ api, user }) {
     {error && <p className="form-error" role="alert">{error}</p>}
     {!items.length ? <div className="dashboard-empty">No direct UPI requests yet.</div> : <div className="payment-link-list">{items.map(item =>
       <article key={item.id}><div className="payment-link-list-main"><strong>{item.description}</strong><small>{item.customerName || 'Customer'} · {item.reference}</small></div>
-        <div className="payment-link-list-amount"><strong>₹{(item.amountPaise / 100).toLocaleString('en-IN')}</strong><small>{item.status === 'pending' ? item.customerClaimedAt ? 'Customer reported paid · verify bank credit' : 'Pending payment' : item.status}</small></div>
+        <div className="payment-link-list-amount"><strong>₹{(item.amountPaise / 100).toLocaleString('en-IN')}</strong><small className={'upi-status upi-status-' + item.status}>{item.status === 'pending' ? item.customerClaimedAt ? 'Reported paid · verify bank credit' : 'Pending payment' : item.status}</small></div>
         <div className="payment-link-actions"><button className="button button-quiet button-small" onClick={() => setSelected(item)}>View request</button>{user?.role === 'Admin' && <AdminDeleteButton type="upi" id={item.id} label={item.reference} onDeleted={load} />}</div></article>)}</div>}
     {selected !== undefined && <UpiRequestModal api={api} user={user} request={selected} onClose={() => { setSelected(undefined); load(); }} onChanged={load} />}
   </section>;
