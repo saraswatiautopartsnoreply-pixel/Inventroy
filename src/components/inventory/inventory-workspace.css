@@ -1,0 +1,237 @@
+/* Inventory uses the application theme tokens for both color schemes. */
+.inventory-page.page-wrap {
+  container: inventory-workspace / inline-size;
+  --inv-soft: color-mix(in srgb, var(--surface), var(--line) 26%);
+  --inv-hover: color-mix(in srgb, var(--surface), #3978c6 7%);
+  --inv-accent: #245fa9;
+  --inv-accent-soft: #e7effb;
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+.inventory-sr-status {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+html[data-theme="dark"] .inventory-page {
+  --inv-accent: #a9cbff;
+  --inv-accent-soft: #30445e;
+}
+.inventory-page .inventory-eyebrow {
+  display: flex; align-items: center; gap: 6px;
+  color: var(--muted); font-size: 12px; font-weight: 650;
+}
+.inventory-page.page-wrap .page-heading { margin: 0 0 9px; gap: 12px; align-items: center; }
+.inventory-page.page-wrap .page-heading h1 {
+  margin: 0; color: var(--ink); font-family: inherit;
+  font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -.035em;
+}
+.inventory-page.page-wrap .page-heading p { display: block; margin: 0; color: var(--muted); font-size: 14px; }
+.inventory-page.page-wrap .page-heading .button { height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+.inventory-page .vehicle-search { display: block; margin: 0 0 8px; border-color: var(--line); border-radius: 8px; }
+.inventory-page .vehicle-search .vehicle-search-inner { display: block; }
+.inventory-page .vehicle-search .vehicle-search-heading {
+  width: 100%; display: flex; align-items: center; gap: 7px; padding: 7px 10px;
+  border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 650;
+}
+.inventory-page .vehicle-search-heading > span:nth-child(2) { display: grid; gap: 2px; }
+.inventory-page .vehicle-search-heading > span:nth-child(2) small {
+  padding: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 400;
+}
+.inventory-page .vehicle-search-heading .vehicle-search-icon {
+  display: grid; place-items: center; width: 25px; height: 25px; flex: none;
+  border-radius: 5px; color: var(--inv-accent); background: var(--inv-accent-soft);
+}
+.inventory-page .vehicle-active-badge { color: var(--inv-accent); background: var(--inv-accent-soft); padding: 3px 8px; border-radius: 20px; font-size: 11px; }
+.inventory-page .vehicle-chevron { margin-left: auto; color: var(--muted); }
+.inventory-page .vehicle-search-heading[aria-expanded="true"] .vehicle-chevron { transform: rotate(180deg); }
+.inventory-page .vehicle-search .vehicle-search-panel {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 6px 10px;
+  border: 0; border-top: 1px solid var(--line);
+}
+.inventory-page .vehicle-search-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 1 1 500px; gap: 7px; }
+.inventory-page .vehicle-search-grid label { color: var(--muted); font-size: 11px; font-weight: 600; gap: 2px; }
+.inventory-page .vehicle-search-grid input {
+  height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); font-size: 12px;
+}
+.inventory-page .vehicle-search-actions { gap: 6px; }
+.inventory-page .vehicle-search-actions .button { height: 30px; min-height: 30px; padding: 0 9px; font-size: 12px; }
+.inventory-page .inventory-filters {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start;
+  gap: 6px 9px; padding: 5px 8px; margin: 0 0 8px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+}
+.inventory-page .inventory-filter-controls { display: flex; flex: 1 1 420px; flex-wrap: wrap; gap: 6px; padding: 0; }
+.inventory-page .inventory-filter-select {
+  flex: 1 1 115px; height: 30px; padding: 0 7px; gap: 5px;
+  color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
+}
+.inventory-page .inventory-filter-select select { width: 100%; color: var(--ink); font-size: 13px; background: transparent; }
+.inventory-page .inventory-filter-select:focus-within, .inventory-page .vehicle-search-grid input:focus-visible,
+.inventory-page button:focus-visible, .inventory-page .table-scroll:focus-visible {
+  outline: 2px solid #5489cb; outline-offset: 2px;
+}
+.inventory-page .inventory-filter-count { width: auto; padding: 0; font-size: 12px; color: var(--muted); }
+.inventory-page .inventory-filter-tabs {
+  display: flex; width: auto; min-height: 30px; gap: 2px; padding: 2px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--inv-soft); overflow-x: auto;
+}
+.inventory-page .inventory-filter-tabs button {
+  height: 24px; padding: 0 7px; border: 0; border-radius: 4px; color: var(--muted); font-size: 12px;
+}
+.inventory-page .inventory-filter-tabs button.active {
+  background: var(--surface); color: var(--inv-accent); font-weight: 700; box-shadow: 0 1px 3px #172b4020;
+}
+.inventory-reset { border: 0; background: transparent; color: var(--inv-accent); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.inventory-page .inventory-register {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px #192b400a;
+}
+.inventory-register-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px;
+}
+.inventory-register-heading h2 { color: var(--ink); font-family: inherit; font-weight: 700; font-size: 16px; line-height: 1.25; margin: 0; letter-spacing: -.02em; }
+.inventory-register-heading p { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
+.inventory-result-count { color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
+.inventory-page .inventory-register .table-scroll { overflow-x: auto; }
+.inventory-page .inventory-register .inventory-table { width: 100%; min-width: 780px; table-layout: fixed; color: var(--ink); }
+.inventory-page .inventory-register .inventory-table col.inventory-col-product { width: 25%; }
+.inventory-page .inventory-register .inventory-table col.inventory-col-identifiers { width: 23%; }
+.inventory-page .inventory-register .inventory-table col.inventory-col-category { width: 16%; }
+.inventory-page .inventory-register .inventory-table col.inventory-col-stock { width: 21%; }
+.inventory-page .inventory-register .inventory-table col.inventory-col-actions { width: 132px; }
+.inventory-page .inventory-register .inventory-table thead { background: var(--inv-soft); }
+.inventory-page .inventory-register .inventory-table th:nth-child(n) {
+  width: auto; height: 28px; padding: 4px 10px; color: var(--muted); background: var(--inv-soft);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .045em; text-align: left;
+}
+.inventory-page .inventory-register .inventory-table td {
+  height: 39px; padding: 3px 10px; border-top: 1px solid var(--line); color: var(--ink);
+  font-size: 13px; vertical-align: middle;
+}
+.inventory-page .inventory-register .inventory-table td:first-child, .inventory-page .inventory-register .inventory-table th:first-child { padding-left: 16px; }
+.inventory-page .inventory-register .inventory-table tbody tr:hover { background: var(--inv-hover); }
+.inventory-page .inventory-register .product-name { font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); }
+.inventory-page .inventory-register .product-name:hover { color: var(--inv-accent); text-decoration: underline; }
+.inventory-cell-secondary { display: block; color: var(--muted); font-size: 11px; line-height: 1.2; margin-top: 1px; }
+.inventory-page .inventory-register .inventory-identifiers { overflow: hidden; }
+.inventory-identifiers > div { display: flex; align-items: baseline; gap: 5px; min-width: 0; line-height: 1.25; }
+.inventory-identifiers span { flex: 0 0 26px; color: var(--muted); font-size: 10px; font-weight: 700; }
+.inventory-identifiers code { color: var(--ink); font: 12px/1.5 ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-page .inventory-register .category-cell { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-page .inventory-register .warehouse-stock-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.inventory-page .inventory-register .warehouse-stock-item {
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 5px;
+  padding: 2px 5px; font-size: 12px; line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.inventory-page .inventory-register .warehouse-stock-item b { font-size: 11px; }
+.inventory-page .inventory-register .qty-good { background: #e2f2e9; color: #216444; }
+.inventory-page .inventory-register .qty-low { background: #fbefd8; color: #805613; }
+.inventory-page .inventory-register .qty-zero, .inventory-page .inventory-register .qty-backorder { background: #fbe7e4; color: #9d3027; }
+html[data-theme="dark"] .inventory-page .inventory-register .qty-good { background: #234638; color: #a6e7c6; }
+html[data-theme="dark"] .inventory-page .inventory-register .qty-low { background: #493b24; color: #f5d394; }
+html[data-theme="dark"] .inventory-page .inventory-register .qty-zero, html[data-theme="dark"] .inventory-page .inventory-register .qty-backorder { background: #4b2d31; color: #ffbdb6; }
+.inventory-page .inventory-register .inventory-actions { padding-left: 4px; padding-right: 8px; white-space: nowrap; }
+.inventory-page .inventory-register .inventory-actions .row-action {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  height: 27px; min-height: 27px; min-width: 27px; margin: 0 3px 0 0; padding: 0 5px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--inv-accent);
+}
+.inventory-page .inventory-register .inventory-actions .sell-action {
+  min-width: 43px; background: var(--inv-accent-soft); border-color: transparent; font-size: 12px; font-weight: 700;
+}
+.inventory-page .inventory-register .inventory-actions .row-action:hover:not(:disabled) { border-color: var(--inv-accent); }
+.inventory-page .inventory-register .inventory-actions .row-action:disabled { opacity: .5; cursor: not-allowed; }
+.inventory-page .inventory-register .table-footer {
+  min-height: 46px; height: auto; gap: 8px; padding: 7px 14px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 12px;
+}
+.inventory-page .inventory-register .page-current { color: var(--inv-accent); background: var(--inv-accent-soft); }
+.inventory-page .inventory-register .page-arrow { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.inventory-page .inventory-register .no-results { height: 150px !important; color: var(--muted) !important; }
+.inventory-context-menu { background: var(--surface); border-color: var(--line); border-radius: 9px; padding: 5px; }
+.inventory-context-menu button { color: var(--ink); }
+.inventory-context-menu button:hover, .inventory-context-menu button:focus-visible { background: color-mix(in srgb, var(--surface), var(--line) 30%); }
+.inventory-context-menu .context-delete { color: #b74339; }
+@container inventory-workspace (min-width: 1000px) {
+  .inventory-page .vehicle-search .vehicle-search-inner {
+    display: grid; grid-template-columns: 165px minmax(0, 1fr); align-items: center;
+  }
+  .inventory-page .vehicle-search .vehicle-search-heading {
+    width: auto; padding: 6px 8px; font-size: 12px; flex-wrap: nowrap;
+  }
+  .inventory-page .vehicle-search .vehicle-search-heading > span:nth-child(2) { white-space: nowrap; }
+  .inventory-page .vehicle-search .vehicle-search-panel {
+    border-top: 0; border-left: 1px solid var(--line); padding: 5px 8px;
+    flex-wrap: nowrap;
+  }
+  .inventory-page .vehicle-search-grid { flex: 1 1 0; min-width: 0; }
+  .inventory-page .vehicle-search-actions { flex: none; }
+}
+@media (max-width: 900px) {
+  .inventory-page .vehicle-search-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  body:has(.inventory-page) { min-width: 0; }
+  .inventory-page.page-wrap { padding: 8px 8px 14px; }
+  .inventory-page.page-wrap .page-heading { align-items: flex-start; }
+  .inventory-page .vehicle-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-page .inventory-filter-tabs { max-width: 100%; }
+  .inventory-page .inventory-register .table-footer { flex-wrap: wrap; }
+}
+@container inventory-workspace (max-width: 680px) {
+  .inventory-page .inventory-register .table-scroll { padding: 0; overflow: visible; }
+  .inventory-page .inventory-register .inventory-table { display: block; min-width: 0; }
+  .inventory-page .inventory-register .inventory-table colgroup { display: none; }
+  .inventory-page .inventory-register .inventory-table thead {
+    position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .inventory-page .inventory-register .inventory-table tbody { display: grid; gap: 0; }
+  .inventory-page .inventory-register .inventory-table tr.inventory-product-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(108px, 43%);
+    grid-template-areas: "product actions" "identifiers identifiers" "stock category";
+    align-items: center; gap: 4px 8px; padding: 7px 9px;
+    border-top: 1px solid var(--line); border-radius: 0;
+  }
+  .inventory-page .inventory-register .inventory-table td {
+    display: block; width: 100%; min-width: 0; max-width: 100%; height: auto; padding: 0; border: 0; overflow: visible; white-space: normal;
+  }
+  .inventory-page .inventory-register .inventory-table td:first-child { padding-left: 0; }
+  .inventory-page .inventory-register .product-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: left; }
+  .inventory-page .inventory-register .inventory-table .product-cell { grid-area: product; }
+  .inventory-page .inventory-register .redundant-brand { display: none; }
+  .inventory-page .inventory-register .inventory-table .inventory-identifiers {
+    grid-area: identifiers; display: flex; flex-wrap: wrap; gap: 2px 12px;
+  }
+  .inventory-page .inventory-register .inventory-identifiers > div { min-width: 0; max-width: 100%; }
+  .inventory-page .inventory-register .inventory-identifiers code { font-size: 11px; }
+  .inventory-page .inventory-register .inventory-table .category-cell {
+    grid-area: category; font-size: 11px; text-align: right; white-space: normal; overflow-wrap: anywhere;
+  }
+  .inventory-page .inventory-register .inventory-table .warehouse-stock-cell { grid-area: stock; }
+  .inventory-page .inventory-register .warehouse-stock-list { justify-content: flex-start; gap: 3px; }
+  .inventory-page .inventory-register .inventory-table .inventory-actions {
+    grid-area: actions; display: flex; width: 100% !important; align-items: center; justify-content: flex-end;
+    flex-wrap: nowrap; gap: 3px; padding: 0; border: 0;
+  }
+  .inventory-page .inventory-register .inventory-actions .row-action {
+    flex: none; margin: 0; height: 32px; min-height: 32px; min-width: 30px;
+  }
+  .inventory-page .inventory-register .inventory-table .no-results { display: block; }
+  .inventory-page .vehicle-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-page .inventory-filter-controls { flex-basis: 100%; }
+  .inventory-page .inventory-filter-tabs { width: auto; }
+}
+@container inventory-workspace (max-width: 480px) {
+  .inventory-page .vehicle-search .vehicle-search-heading { padding: 4px 8px; }
+  .inventory-page .vehicle-search .vehicle-search-panel {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; padding: 5px 8px 7px;
+  }
+  .inventory-page .vehicle-search-grid { display: contents; }
+  .inventory-page .vehicle-search-actions { align-self: end; justify-self: end; margin: 0; }
+  .inventory-page .inventory-filters { gap: 4px; padding: 5px; }
+  .inventory-page .inventory-filter-controls { flex-wrap: nowrap; gap: 4px; }
+  .inventory-page .inventory-filter-select { flex: 1 1 0; min-width: 0; padding: 0 4px; gap: 2px; }
+  .inventory-page .inventory-filter-select svg { flex: none; }
+  .inventory-page .inventory-filter-select select { font-size: 11px; }
+}

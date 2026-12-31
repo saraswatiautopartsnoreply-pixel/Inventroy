@@ -12,4 +12,5 @@ createRoot(document.getElementById('root')).render(
 import './vehicle-search.css';
 import './inventory-stock.css';
 import './sales-window.css';
+import './components/inventory/inventory-workspace.css';
 import './styles/components/modal-viewport.css';
