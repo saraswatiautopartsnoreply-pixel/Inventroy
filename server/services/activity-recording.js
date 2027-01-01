@@ -1,14 +1,18 @@
+import { indiaDay } from '../../shared/sale-dates.js';
+
 export function createActivityServices(dependencies, state, services) {
   const { randomBytes, ActivityEvent, auditRetentionMs, gstRate } = dependencies;
 
   function activityEvent(type, order, actor) {
     const value = typeof order.toObject === 'function' ? order.toObject() : order;
     const orderId = String(value._id || value.id);
+    const now = new Date();
     return {
       eventKey: `${type}:${orderId}`, type, actorId: actor.id, actorName: actor.name, actorRole: actor.role,
       warehouse: value.warehouse, orderId, orderNumber: value.orderNumber, customerName: value.customer?.name || '',
       source: value.source || 'manual', items: (value.items || []).map((item) => ({ sku: item.sku, name: item.name, unit: item.unit || 'PCS', quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal, gstIncluded: Boolean(item.gstIncluded), noGst: Boolean(item.noGst), complimentarySale: Boolean(item.complimentarySale), gstRate: item.gstRate, gstAmount: Number(item.gstAmount || 0) })),
-      total: Number(value.total || 0), occurredAt: new Date(), expiresAt: new Date(Date.now() + auditRetentionMs),
+      saleDate: type === 'sale_created' && value.saleDate && value.saleDate !== indiaDay(now) ? value.saleDate : '',
+      total: Number(value.total || 0), occurredAt: now, expiresAt: new Date(Date.now() + auditRetentionMs),
     };
   }
   async function recordActivityEvent(type, order, actor, mongoSession) {

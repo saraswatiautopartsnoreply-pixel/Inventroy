@@ -1,3 +1,5 @@
+import { assertCreditCapacity } from './credit-limits.js';
+
 export function createOrderServices(dependencies, state, services) {
   const { productGstRate, mongoose, randomBytes, Product, Order, gstRate, canManage, canManageWarehouse, canInquire, asDate } = dependencies;
   const recordActivityEvent = (...args) => services.recordActivityEvent(...args);
@@ -87,6 +89,7 @@ export function createOrderServices(dependencies, state, services) {
     try {
       let result;
       await session.withTransaction(async () => {
+        await assertCreditCapacity(orderData, { Order, session });
         const [order] = await Order.create([orderData], { session });
         for (const item of order.items) {
           const product = await Product.findById(item.productId).session(session);

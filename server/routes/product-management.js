@@ -84,7 +84,7 @@ export function registerProductManagementRoutes(context) {
     } catch (error) { return next(error); }
   });
   
-  app.delete('/api/products/:id', requireAuth, context.requireAdmin, async (request, response, next) => {
+  app.delete('/api/products/:id', requireAuth, requireManager, async (request, response, next) => {
     try {
       if (context.dataSource !== 'mongodb') return response.status(503).json({ error: 'Deletion requires persistent MongoDB storage.' });
       const result = await createAdminDeletionService(context).confirmDeleteRecord('products', request.params.id, request.body || {}, request.user);

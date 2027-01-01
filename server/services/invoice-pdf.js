@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { purchaseSettlement } from './purchase-entries.js';
 import { isNoGstInvoice } from '../../shared/invoice-tax.js';
+import { effectiveInvoiceDay, effectiveSaleDay } from '../../shared/sale-dates.js';
 
 const require = createRequire(import.meta.url);
 // PDFKit's font subsetter can fail on composite glyphs in the WOFF2 web font.
@@ -22,13 +23,13 @@ export function invoiceSnapshot(type, entry, profile = {}, compact = false, cata
   return {
     title: sale ? 'Sales invoice' : 'Purchase record',
     reference: sale ? entry.invoiceNumber : entry.number,
-    date: date(sale ? entry.createdAt : entry.reviewedAt || entry.createdAt),
+    date: date(sale ? effectiveInvoiceDay(entry) : entry.reviewedAt || entry.createdAt),
     profile: Object.fromEntries(['legalName', 'address', 'state', 'stateCode', 'gstin', 'phone', 'email'].map(key => [key, String(profile[key] || '')])),
     recipient: sale ? entry.customer?.name || 'Not recorded' : entry.supplier || 'Not recorded',
     recipientDetails: sale ? [entry.customer?.address, entry.customer?.phone && 'Phone: ' + entry.customer.phone,
       entry.customer?.email, entry.customer?.gstin && 'GSTIN: ' + entry.customer.gstin].filter(Boolean)
       : [entry.supplierReference && 'Supplier reference: ' + entry.supplierReference].filter(Boolean),
-    metadata: sale ? [['Order', entry.orderNumber], ['Warehouse', entry.warehouse], ['Payment', entry.paymentStatus || 'unpaid']]
+    metadata: sale ? [['Order', entry.orderNumber], ...(entry.saleDate ? [['Sale date', date(effectiveSaleDay(entry))]] : []), ['Warehouse', entry.warehouse], ['Payment', entry.paymentStatus || 'unpaid']]
       : [['Warehouse', entry.warehouse], ['Payment', settlement.status], ['Due date', entry.supplierDueDate && date(entry.supplierDueDate)]],
     items: lines.map(item => {
       const brand = item.brand || catalog.get(item.sku)?.brand || '';

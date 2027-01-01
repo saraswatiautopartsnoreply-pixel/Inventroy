@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { AdminDeletion } from '../models/AdminDeletion.js';
 import { UpiRequest } from '../models/UpiRequest.js';
-import { creditBalance, paymentLinkAmount } from '../services/credit-buyers.js';
+import { creditBalance, paymentLinkAmount, paymentOrderScope, canAccessPaymentOrder } from '../services/credit-buyers.js';
 import { upiPaymentUri, validUpiId } from '../../shared/upi-payment.js';
 import { WAREHOUSES } from '../services/transactions.js';
 import { demoUpiRequests } from '../services/upi-request-store.js';
@@ -11,21 +11,24 @@ import { checkPaymentShareOrigin, currentPaymentOrigin, resolvePaymentOrigin } f
 export function registerUpiRequestRoutes(context) {
   const { app, requireAuth, requireInquiry, Order, mongoose, loadSystemSettings } = context;
   const demo = demoUpiRequests;
-  const scopeFor = user => user.role === 'Admin' ? {} : user.role === 'Store Manager' && user.warehouse
-    ? { warehouse: user.warehouse } : user.role === 'Sales Person' && user.id ? { createdById: user.id } : null;
-  const requestScope = user => user.role === 'Admin' ? {} : user.role === 'Store Manager' && user.warehouse
-    ? { warehouse: user.warehouse } : user.role === 'Sales Person' && user.id
+  const requestScope = user => user.role === 'Admin' ? {} : user.role === 'Store Manager'
+    ? { $or: [...(user.warehouse ? [{ warehouse: user.warehouse }] : []), { orderId: { $nin: ['', null] } }] } : user.role === 'Sales Person' && user.id
       ? { $or: [{ createdById: user.id }, { orderOwnerId: user.id }] } : null;
   const matches = (row, scope) => Object.entries(scope).every(([key, value]) => key === '$or'
-    ? value.some(part => matches(row, part)) : String(row[key]) === String(value));
+    ? value.some(part => matches(row, part)) : value && typeof value === 'object' && value.$nin
+      ? !value.$nin.includes(row[key] ?? null) : String(row[key]) === String(value));
   const orderFor = async (id, user, session) => {
-    const scope = scopeFor(user);
+    const scope = paymentOrderScope(user);
     if (!scope) return null;
-    if (context.dataSource !== 'mongodb') return context.demoOrders.find(row => String(row.id) === id && matches(row, scope));
+    if (context.dataSource !== 'mongodb') {
+      const row = context.demoOrders.find(row => String(row.id) === id && matches(row, scope));
+      return row && canAccessPaymentOrder(user, row) ? row : null;
+    }
     if (!mongoose.isValidObjectId(id)) return null;
     const query = Order.findOne({ _id: id, ...scope });
     if (session) query.session(session);
-    return query.lean();
+    const row = await query.lean();
+    return row && canAccessPaymentOrder(user, row) ? row : null;
   };
   const eligible = order => order && (order.creditSale || order.paymentMethod === 'credit')
     && !['pending_approval', 'rejected', 'cancelled'].includes(order.status) && order.paymentStatus !== 'refunded';

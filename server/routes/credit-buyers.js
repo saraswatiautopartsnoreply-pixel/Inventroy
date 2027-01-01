@@ -1,18 +1,26 @@
-import { creditBalance, creditBuyerView, creditPaymentInput, creditScope, indiaDate, validCreditDate } from '../services/credit-buyers.js';
+import { creditBalance, creditBuyerView, creditPaymentInput, creditBuyerScope, indiaDate, validCreditDate } from '../services/credit-buyers.js';
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
 import { checkoutCreditMatches, checkoutCreditQuery, groupCreditOrders, loadCreditOrderMetadata } from '../services/checkout-credit.js';
 import { UpiRequest } from '../models/UpiRequest.js';
 import { demoUpiRequests } from '../services/upi-request-store.js';
+import { PartyAccount } from '../models/PartyAccount.js';
+import { creditExposurePaise, parseCreditLimit } from '../services/credit-limits.js';
 
 const creditFilter = { $or: [{ creditSale: true }, { paymentMethod: 'credit' }], status: { $nin: ['cancelled', 'rejected'] } };
 const isCredit = order => order.creditSale === true || order.paymentMethod === 'credit';
 const matchesScope = (order, scope) => Object.entries(scope).every(([key, value]) => String(order[key]) === String(value));
 const canCollect = order => !['pending_approval', 'rejected', 'cancelled'].includes(order.status) && order.paymentStatus !== 'refunded';
+const groupLimit = (group, limits) => {
+  const ids = [...new Set(group.orders.map(order => order.customerAccountId).filter(Boolean))];
+  const root = group.orders.find(order => String(order._id || order.id) === group.id);
+  return { creditLimitPaise: ids.length === 1 ? limits.get(ids[0]) ?? null : root?.creditLimitPaise ?? null,
+    limitEditable: ids.length <= 1 };
+};
 
 export function registerCreditBuyerRoutes(context) {
   const { app, requireAuth, requireInquiry, Order, normalizeOrder } = context;
   const scopeFor = (request, response) => {
-    const scope = creditScope(request.user);
+    const scope = creditBuyerScope(request.user);
     if (!scope) response.status(403).json({ error: 'Your role cannot access credit buyers.' });
     return scope;
   };
@@ -61,9 +69,39 @@ export function registerCreditBuyerRoutes(context) {
       const ids = selected.flatMap(group => group.orders.map(order => String(order._id || order.id)));
       const full = context.dataSource === 'mongodb' && ids.length ? await Order.find({ _id: { $in: ids }, ...scope }).lean() : context.demoOrders || [];
       const byId = new Map(full.map(order => [String(order._id || order.id), order]));
+      const accountIds = [...new Set(selected.flatMap(group => group.orders.map(order => order.customerAccountId).filter(Boolean)))];
+      const accounts = accountIds.length ? await PartyAccount.find({ _id: { $in: accountIds } }).select('creditLimitPaise').lean() : [];
+      const limits = new Map(accounts.map(account => [String(account._id), account.creditLimitPaise ?? null]));
       const items = selected.map(group => ({ id: group.id, name: group.name, phoneEnding: group.phone.slice(-4), total: group.total,
-        paid: group.paid, due: group.due, overdue: group.overdue, pending: group.pending, orders: group.orders.map(order => creditBuyerView(byId.get(String(order._id || order.id)) || order, today)).reverse() }));
+        paid: group.paid, due: group.due, overdue: group.overdue, pending: group.pending,
+        ...groupLimit(group, limits), usedPaise: creditExposurePaise(group.orders),
+        orders: group.orders.map(order => creditBuyerView(byId.get(String(order._id || order.id)) || order, today)).reverse() }));
       return response.json({ items, summary, page, pages: Math.max(1, Math.ceil(groups.length / size)) });
+    } catch (error) { return next(error); }
+  });
+  app.patch('/api/credit-buyers/groups/:id/limit', requireAuth, requireInquiry, async (request, response, next) => {
+    try {
+      const scope = scopeFor(request, response);
+      if (!scope) return;
+      if (!['Admin', 'Store Manager'].includes(request.user.role)) return response.status(403).json({ error: 'Manager access required to change credit limits.' });
+      const limit = parseCreditLimit(request.body?.creditLimit);
+      if (limit.error) return response.status(400).json({ error: limit.error });
+      const groups = groupCreditOrders(await loadCreditOrderMetadata(context, scope, true), true);
+      const group = groups.find(item => item.id === request.params.id);
+      if (!group) return response.status(404).json({ error: 'Credit buyer not found.' });
+      const accountIds = [...new Set(group.orders.map(order => order.customerAccountId).filter(Boolean))];
+      if (accountIds.length > 1) return response.status(409).json({ error: 'This group contains multiple accounts. Edit each limit in Accounts.' });
+      if (context.dataSource === 'mongodb') {
+        const updated = accountIds.length
+          ? await PartyAccount.findByIdAndUpdate(accountIds[0], { $set: { creditLimitPaise: limit.paise }, $inc: { creditVersion: 1 } }, { new: true }).lean()
+          : await Order.findByIdAndUpdate(group.id, { $set: { creditLimitPaise: limit.paise }, $inc: { creditVersion: 1 } }, { new: true }).lean();
+        if (!updated) return response.status(404).json({ error: 'Credit buyer not found.' });
+      } else {
+        const root = (context.demoOrders || []).find(order => String(order.id) === group.id);
+        if (!root || accountIds.length) return response.status(409).json({ error: 'This limit cannot be edited in demo mode.' });
+        root.creditLimitPaise = limit.paise;
+      }
+      return response.json({ creditLimitPaise: limit.paise });
     } catch (error) { return next(error); }
   });
   app.get('/api/credit-buyers', requireAuth, requireInquiry, async (request, response, next) => {

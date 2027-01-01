@@ -1,3 +1,4 @@
+import { withManagerPermissions } from '../middleware/manager-permissions.js';
 import { PartyAccount, PartyPosting } from '../models/PartyAccount.js';
 
 export function createRouteContext(dependencies, services, state) {
@@ -115,7 +116,7 @@ export function createRouteContext(dependencies, services, state) {
     releaseUserSession: services.releaseUserSession,
     removePasskeyForUser: services.removePasskeyForUser,
     requireAdmin: services.requireAdmin,
-    requireAuth: services.requireAuth,
+    requireAuth: withManagerPermissions(services.requireAuth, services.loadSystemSettings),
     requireManager: services.requireManager,
     requireInquiry: services.requireInquiry,
     reserveDemoOrder: services.reserveDemoOrder,

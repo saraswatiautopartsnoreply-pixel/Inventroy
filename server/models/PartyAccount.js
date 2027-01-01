@@ -10,6 +10,8 @@ const schema = new mongoose.Schema({
   email: { type: String, maxlength: 200, default: '' },
   contactPerson: { type: String, maxlength: 160, default: '' },
   paymentTerms: { type: String, maxlength: 200, default: '' },
+  creditLimitPaise: { type: Number, default: null, min: 0 },
+  creditVersion: { type: Number, default: 0 },
   gstin: { type: String, maxlength: 15, default: '' },
   address: { type: String, maxlength: 500, default: '' },
   notes: { type: String, maxlength: 1000, default: '' },
@@ -28,6 +30,7 @@ const postingSchema = new mongoose.Schema({
   kind: { type: String, enum: ['opening', 'adjustment', 'reversal', 'receipt', 'payment', 'sales_return', 'purchase_return'], required: true },
   method: { type: String, enum: ['', 'cash', 'bank_transfer', 'upi', 'card'], default: '' },
   returnItem: { sourceType: String, sourceId: String, lineIndex: Number, sku: String, quantity: Number },
+  returnInvoiceNumber: { type: String, default: undefined },
   reference: { type: String, required: true, maxlength: 100 },
   reason: { type: String, required: true, maxlength: 500 },
   requestId: { type: String, required: true, unique: true },
@@ -36,5 +39,6 @@ const postingSchema = new mongoose.Schema({
   createdById: String, createdByName: String,
 }, { timestamps: true, versionKey: false });
 postingSchema.index({ accountId: 1, warehouse: 1, date: 1 });
+postingSchema.index({ returnInvoiceNumber: 1 }, { unique: true, sparse: true });
 postingSchema.index({ reversesId: 1 }, { unique: true, sparse: true });
 export const PartyPosting = mongoose.models.PartyPosting || mongoose.model('PartyPosting', postingSchema);

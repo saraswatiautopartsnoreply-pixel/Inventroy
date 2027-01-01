@@ -1,9 +1,11 @@
+import { canDeleteType } from '../middleware/roles.js';
 import { AdminDeletion } from '../models/AdminDeletion.js';
 import { createAdminDeletionService, deletionTypes } from '../services/admin-deletions.js';
 
 export function registerAdminDeletionRoutes(context) {
   const { app, requireAuth, requireAdmin, mongoose, deleteBackblazeMedia } = context;
   const service = createAdminDeletionService(context);
+  const requireDeletionType = (req, res, next) => canDeleteType(req.user, req.params.type) ? next() : res.status(403).json({ error: 'Deletion access denied.' });
   const persistent = res => {
     if (context.dataSource === 'mongodb') return true;
     res.status(503).json({ error: 'Deletion requires persistent MongoDB storage.' }); return false;
@@ -19,14 +21,14 @@ export function registerAdminDeletionRoutes(context) {
       return res.json({ ...await service.list(type, { search, page }), types: deletionTypes });
     } catch (error) { return next(error); }
   });
-  app.get('/api/admin/deletion-preview/:type/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  app.get('/api/admin/deletion-preview/:type/:id', requireAuth, requireDeletionType, async (req, res, next) => {
     try {
       if (!persistent(res)) return;
       res.set('Cache-Control', 'private, no-store');
       return res.json(await service.preview(req.params.type, req.params.id));
     } catch (error) { return next(error); }
   });
-  app.delete('/api/admin/deletions/:type/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  app.delete('/api/admin/deletions/:type/:id', requireAuth, requireDeletionType, async (req, res, next) => {
     try {
       if (!persistent(res)) return;
       return res.json(await service.confirmDeleteRecord(req.params.type, req.params.id, req.body || {}, req.user));

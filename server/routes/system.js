@@ -1,5 +1,6 @@
+import { normalizeManagerPermissions, validManagerPermissions } from '../../shared/manager-permissions.js';
 import { randomUUID } from 'node:crypto';
-import { creditBalance, creditScope, paymentLinkAmount, verifiedLinkPayment } from '../services/credit-buyers.js';
+import { creditBalance, paymentOrderScope, canAccessPaymentOrder, paymentLinkAmount, verifiedLinkPayment } from '../services/credit-buyers.js';
 import { whatsappNumber } from '../../shared/whatsapp-number.js';
 import { transactionScope, WAREHOUSES } from '../services/transactions.js';
 import { invoiceProfileInput } from '../services/invoice-profile.js';
@@ -111,13 +112,13 @@ export function registerSystemRoutes(context) {
 
   app.post('/api/orders/:id/payment-link/verify', requireAuth, requireInquiry, async (request, response, next) => {
     try {
-      const scope = creditScope(request.user);
+      const scope = paymentOrderScope(request.user);
       if (!scope) return response.status(403).json({ error: 'Your role cannot verify payment links.' });
       if (context.dataSource === 'mongodb' && !mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Order not found.' });
       const order = context.dataSource === 'mongodb'
         ? await Order.findOne({ _id: request.params.id, ...scope }).lean()
         : context.demoOrders.find(item => item.id === request.params.id && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
-      if (!order?.paymentLink?.id) return response.status(404).json({ error: 'Payment link not found.' });
+      if (!order?.paymentLink?.id || !canAccessPaymentOrder(request.user, order)) return response.status(404).json({ error: 'Payment link not found.' });
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured.' });
       const result = await fetch('https://api.razorpay.com/v1/payment_links/' + encodeURIComponent(order.paymentLink.id), {
@@ -149,6 +150,8 @@ export function registerSystemRoutes(context) {
   app.patch('/api/settings', requireAuth, requireAdmin, async (request, response, next) => {
     try {
       if (typeof request.body.allowZeroStockSales !== 'boolean') return response.status(400).json({ error: 'Choose whether zero-stock sales are allowed.' });
+      if (request.body.managerPermissions !== undefined && !validManagerPermissions(request.body.managerPermissions))
+        return response.status(400).json({ error: 'Choose a valid value for every manager permission.' });
       const profile = request.body.invoiceProfile === undefined ? null : invoiceProfileInput(request.body.invoiceProfile);
       if (profile?.error) return response.status(400).json({ error: profile.error });
       const upi = request.body.upiPayment === undefined ? null : upiSettingsInput(request.body.upiPayment);
@@ -157,7 +160,7 @@ export function registerSystemRoutes(context) {
       const tunnelInput = request.body.paymentTunnelUrl === undefined ? undefined : String(request.body.paymentTunnelUrl || '').trim();
       const tunnel = tunnelInput ? paymentTunnelOrigin(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) : '';
       if (tunnelInput && !tunnel) return response.status(400).json({ error: paymentTunnelInputError(tunnelInput, process.env.LOCAL_WORKER_TUNNEL_HOST) });
-      const changes = { allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}), ...(upi ? { upiPayment: upi.value } : {}),
+      const changes = { ...(request.body.managerPermissions !== undefined ? { managerPermissions: request.body.managerPermissions } : {}), allowZeroStockSales: request.body.allowZeroStockSales, ...(profile ? { invoiceProfile: profile.value } : {}), ...(upi ? { upiPayment: upi.value } : {}),
         ...(request.body.useCurrentPaymentOrigin !== undefined ? { useCurrentPaymentOrigin: request.body.useCurrentPaymentOrigin } : {}),
         ...(tunnelInput !== undefined ? { paymentTunnelUrl: tunnel } : {}) };
       let settings;
@@ -167,7 +170,7 @@ export function registerSystemRoutes(context) {
           { $set: changes },
           { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
         ).lean();
-        settings = { allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {}, upiPayment: saved.upiPayment || {}, paymentTunnelUrl: saved.paymentTunnelUrl || '', useCurrentPaymentOrigin: saved.useCurrentPaymentOrigin };
+        settings = { managerPermissions: normalizeManagerPermissions(saved.managerPermissions), allowZeroStockSales: saved.allowZeroStockSales !== false, invoiceProfile: saved.invoiceProfile || {}, upiPayment: saved.upiPayment || {}, paymentTunnelUrl: saved.paymentTunnelUrl || '', useCurrentPaymentOrigin: saved.useCurrentPaymentOrigin };
       } else {
         context.demoSystemSettings = { ...context.demoSystemSettings, ...changes };
         settings = { ...context.demoSystemSettings };
@@ -187,13 +190,13 @@ export function registerSystemRoutes(context) {
     try {
       const { razorpay: { keyId, keySecret } } = await getIntegrationConfig();
       if (!keyId || !keySecret) return response.status(503).json({ error: 'Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server .env file, then restart the server.' });
-      const scope = creditScope(request.user);
+      const scope = paymentOrderScope(request.user);
       if (!scope) return response.status(403).json({ error: 'Your role cannot create payment links.' });
       if (context.dataSource === 'mongodb' && !mongoose.isValidObjectId(request.params.id)) return response.status(404).json({ error: 'Order not found.' });
       const order = context.dataSource === 'mongodb'
         ? await Order.findOne({ _id: request.params.id, ...scope })
         : context.demoOrders.find((item) => item.id === request.params.id && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
-      if (!order) return response.status(404).json({ error: 'Order not found.' });
+      if (!order || !canAccessPaymentOrder(request.user, order)) return response.status(404).json({ error: 'Order not found.' });
       const pendingUpi = context.dataSource === 'mongodb'
         ? await UpiRequest.exists({ orderId: String(order._id), status: 'pending' })
         : demoUpiRequests.some(item => item.orderId === String(order.id) && item.status === 'pending');

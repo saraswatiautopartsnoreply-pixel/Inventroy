@@ -25,7 +25,7 @@ html[data-theme="dark"] .overview-workspace {
 }
 .overview-workspace .dashboard-heading { margin-bottom: 18px; }
 .overview-workspace .dashboard-kpis {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px;
   margin: 0 0 14px; border: 0; border-radius: 0; background: transparent;
   box-shadow: none; overflow: visible;
 }
@@ -88,7 +88,7 @@ html[data-theme="dark"] .overview-workspace {
   .overview-workspace .dashboard-lower-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr); }
 }
 @container (max-width: 850px) {
-  .overview-workspace .dashboard-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview-workspace .dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview-workspace :is(.dashboard-feature-grid, .dashboard-lower-grid) { grid-template-columns: minmax(0, 1fr); }
   .overview-workspace .dashboard-warehouse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview-workspace .dashboard-warehouse-grid article { border-bottom: 1px solid var(--ov-border); }

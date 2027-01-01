@@ -23,6 +23,7 @@ const activityEventSchema = new mongoose.Schema({
   warehouse: { type: String, enum: ['', 'KG', 'SPB', 'BG', 'PB'], default: '' },
   orderId: { type: String, default: '', index: true },
   orderNumber: { type: String, default: '' },
+  saleDate: { type: String, default: '' },
   searchQuery: { type: String, default: '' },
   resultCount: { type: Number, min: 0, default: 0 },
   searchCount: { type: Number, min: 0, default: 0 },
@@ -36,5 +37,6 @@ const activityEventSchema = new mongoose.Schema({
 
 activityEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 activityEventSchema.index({ type: 1, occurredAt: -1 });
+activityEventSchema.index({ type: 1, saleDate: -1 });
 
 export const ActivityEvent = mongoose.models.ActivityEvent || mongoose.model('ActivityEvent', activityEventSchema);

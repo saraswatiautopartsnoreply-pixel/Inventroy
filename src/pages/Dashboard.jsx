@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Plus, FileUp, Boxes, PackageCheck, TriangleAlert, ClipboardList, IndianRupee } from 'lucide-react';
+import { ArrowRight, Plus, FileUp, Boxes, PackageCheck, TriangleAlert, ClipboardList } from 'lucide-react';
 import { warehouses } from '../data.js';
 import { isOrderWithin, productDisplayName, fmt, availableFor } from '../utils/app-constants.js';
 import { api } from '../services/api.js';
@@ -24,10 +24,6 @@ export function Overview({ products, totalSkus, productSummary, activity, orders
   }, [warehouse, inventoryRevision, retry]);
   const low = reorder.warehouse === warehouse ? reorder.items : [];
   const queue = orders.filter((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status)).slice(0, 4);
-  const todayKey = new Date().toLocaleDateString('en-CA');
-  const todayOrders = orders.filter((order) => new Date(order.createdAt).toLocaleDateString('en-CA') === todayKey && order.status !== 'cancelled');
-  const todaySales = orderStats?.todayTotal ?? todayOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-  const todayCount = orderStats?.todayCount ?? todayOrders.length;
   const packingCount = orderStats?.packingCount ?? orders.filter((order) => isOrderWithin(order) && ['ready_to_pack', 'accepted', 'packing'].includes(order.status)).length;
   const bestSellers = report?.bestSellers || [];
   const maxUnits = Math.max(1, ...bestSellers.map((item) => item.units));
@@ -37,7 +33,6 @@ export function Overview({ products, totalSkus, productSummary, activity, orders
     { label: 'Available units', value: totalUnits.toLocaleString('en-IN'), detail: 'After reservations', icon: PackageCheck },
     { label: 'Low or out of stock', value: lowStock.toLocaleString('en-IN'), detail: 'At or below reorder point', icon: TriangleAlert, alert: true },
     { label: 'Orders to pack', value: packingCount.toLocaleString('en-IN'), detail: 'Received in last 24 hours', icon: ClipboardList },
-    { label: 'Sales today', value: fmt(todaySales), detail: `${todayCount} ${todayCount === 1 ? 'order' : 'orders'}`, icon: IndianRupee },
   ];
   return <div className="overview-workspace">
     <section className="page-heading dashboard-heading"><div><h1>Overview</h1><p>Stock across Kashmiri Gate, Samaypur Badli, Bangalore and Palika Bazaar.</p></div><div className="dashboard-actions">{canEdit && <button className="button button-quiet" onClick={onImport}><FileUp size={16} /> Import stock</button>}{canEdit && <button className="button button-primary" onClick={onAddProduct}><Plus size={16} /> Add product</button>}</div></section>

@@ -7,7 +7,8 @@ import { LocalFitmentContent } from './LocalFitment.jsx';
 import { InventoryAssistant } from './InventoryAssistant.jsx';
 import { CreditBuyersPage } from './CreditBuyers.jsx';
 import { PurchasesPage } from './Purchases.jsx';
-import { NAV, pageSlug, pageFromHash, allowedPageFor, ROLE_PERMISSIONS, canInquire, PRODUCT_PAGE_SIZE, normalizeSearchValue, productDisplayName, displayProductNumber, availableFor } from './utils/app-constants.js';
+import { InternalTransfersPage } from './pages/InternalTransfers.jsx';
+import { isManagerPagePermitted, NAV, pageSlug, pageFromHash, allowedPageFor, ROLE_PERMISSIONS, canInquire, PRODUCT_PAGE_SIZE, normalizeSearchValue, productDisplayName, displayProductNumber, availableFor } from './utils/app-constants.js';
 import { api, conditionalApi } from './services/api.js';
 import { Modal } from './components/Modal.jsx';
 import { AdminDeleteDialog } from './components/admin/AdminDeleteButton.jsx';
@@ -162,8 +163,12 @@ function App() {
     if (!currentUser?.id || cartLoadedFor !== currentUser.id) return;
     try { localStorage.setItem(`stockroom-cart:${currentUser.id}`, JSON.stringify(cartItems)); } catch { /* cart remains available for this session */ }
   }, [cartItems, cartLoadedFor, currentUser?.id]);
-  const canEdit = ROLE_PERMISSIONS[currentUser?.role]?.edit;
-  const canSell = ROLE_PERMISSIONS[currentUser?.role]?.sell;
+  const canEdit = ROLE_PERMISSIONS[currentUser?.role]?.edit && (currentUser?.role !== 'Store Manager' || systemSettings.managerPermissions?.manageProducts !== false);
+  const canDeleteProducts = currentUser?.role === 'Admin' || (currentUser?.role === 'Store Manager' && systemSettings.managerPermissions?.deleteProducts !== false);
+  useEffect(() => {
+    if (currentUser && !isManagerPagePermitted(page, currentUser, systemSettings.managerPermissions)) setPage('Overview');
+  }, [currentUser, page, systemSettings.managerPermissions]);
+  const canSell = ROLE_PERMISSIONS[currentUser?.role]?.sell && (currentUser?.role !== 'Store Manager' || systemSettings.managerPermissions?.createSales !== false);
   const isSalesPerson = currentUser?.role === 'Sales Person';
   const canManageTeam = ROLE_PERMISSIONS[currentUser?.role]?.team;
   const racks = useMemo(() => [...new Set([...defaultRacks, ...customRacks, ...products.flatMap((product) => product.locations.map((location) => location.rack).filter((rack) => rack !== 'BACKORDER'))])].sort(), [customRacks, products]);
@@ -187,13 +192,21 @@ function App() {
   }, [page, currentUser]);
   useEffect(() => {
     const restorePage = () => {
-      const restoredPage = allowedPageFor(pageFromHash(), currentUser);
+      const restoredPage = allowedPageFor(pageFromHash(), currentUser, systemSettings.managerPermissions);
       setPage(restoredPage);
       if (restoredPage === 'Website Products') setSearchScope('website');
       if (restoredPage === 'Inventory') setSearchScope('inventory');
     };
     window.addEventListener('popstate', restorePage);
     return () => window.removeEventListener('popstate', restorePage);
+  }, [currentUser, systemSettings.managerPermissions]);
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'Store Manager') return undefined;
+    let active = true;
+    const refresh = () => api('/settings').then(result => { if (active) setSystemSettings(result.settings); }).catch(() => {});
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, [currentUser]);
   useEffect(() => {
     if (!currentUser) return undefined;
@@ -450,7 +463,7 @@ function App() {
     if (!isSalesPerson) await loadPackers(currentUser.warehouse || 'KG');
     setOrderModalOpen(true);
   };
-  const navClick = (name) => { if (['Website Products', 'Website Orders', 'Car Check'].includes(name)) setWooExpanded(true); if (currentUser?.role === 'Packer' && !['Orders', 'Packing', 'Inventory assistant'].includes(name)) return; if (name === 'Inventory') setSearchScope('inventory'); if (name === 'Website Products') setSearchScope('website'); setPage(name); setMenuOpen(false); setQuery(''); };
+  const navClick = (name) => { if (!isManagerPagePermitted(name, currentUser, systemSettings.managerPermissions)) return; if (['Website Products', 'Website Orders', 'Car Check'].includes(name)) setWooExpanded(true); if (currentUser?.role === 'Packer' && !['Orders', 'Packing', 'Inventory assistant'].includes(name)) return; if (name === 'Inventory') setSearchScope('inventory'); if (name === 'Website Products') setSearchScope('website'); setPage(name); setMenuOpen(false); setQuery(''); };
   const selectSearchScope = (scope) => { setSearchScope(scope); setPage(scope === 'website' ? 'Website Products' : 'Inventory'); window.requestAnimationFrame(() => searchInputRef.current?.focus()); };
   const updateGlobalSearch = (value) => { setQuery(value); const destination = searchScope === 'website' ? 'Website Products' : 'Inventory'; if (page !== destination) setPage(destination); };
   const addNewProduct = () => { setProductLookupOpen(true); };
@@ -640,7 +653,7 @@ function App() {
   return <InvoiceProfileContext.Provider value={systemSettings.invoiceProfile}><div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><span className="brand-icon"><Box size={22} /></span><strong>Saraswati Inventory</strong></div>
-      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing', 'Inventory assistant'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (!['Transactions', 'Accounts'].includes(id) || ['Admin', 'Store Manager'].includes(currentUser.role)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (!['System settings', 'Deletion center'].includes(id) || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
+      <nav className="side-nav" aria-label="Main navigation">{NAV.filter(({ id, parent }) => isManagerPagePermitted(id, currentUser, systemSettings.managerPermissions) && (id !== 'Internal transfer' || ['Admin', 'Store Manager'].includes(currentUser.role)) && (!parent || wooExpanded) && (currentUser.role === 'Packer' ? ['Orders', 'Packing', 'Inventory assistant'].includes(id) : !['OE mapping', 'Locations'].includes(id) && (id !== 'Local Fitment' || canInquire(currentUser)) && (!['Transactions', 'Accounts'].includes(id) || ['Admin', 'Store Manager'].includes(currentUser.role)) && (id !== 'Team' || currentUser.role === 'Admin') && (id !== 'Activity' || currentUser.role === 'Admin') && (!['System settings', 'Deletion center'].includes(id) || currentUser.role === 'Admin'))).map(({ id, icon: Icon, section, parent }, index, items) => <Fragment key={id}>{section && (index === 0 || items[index - 1].section !== section) && <span className="nav-section-label">{section}</span>}{id === 'WooCommerce' ? <div className="nav-parent-row"><button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button><button type="button" className="nav-expand-toggle" aria-label={wooExpanded ? 'Hide WooCommerce submenus' : 'Show WooCommerce submenus'} aria-expanded={wooExpanded} onClick={toggleWoo}><ChevronDown size={16} /></button></div> : <button className={`nav-item ${parent ? 'nav-sub-item' : ''} ${page === id ? 'nav-active' : ''}`} onClick={() => navClick(id)}><Icon size={parent ? 16 : 19} strokeWidth={1.8} /><span>{id}</span>{id === 'Inventory' && <span className="nav-count">{productTotal.toLocaleString('en-IN')}</span>}{id === 'Orders' && <span className="nav-count">{recentOrderCount}</span>}{id === 'Website Orders' && <span className="nav-count">{recentWebsiteOrderCount}</span>}</button>}</Fragment>)}</nav>
       <div className="sidebar-bottom"><div className="warehouse-status"><span className="live-dot" /><div><strong>Inventory service</strong><small>Connected</small></div><span className="sync-pulse" /></div><button className="user-menu" onClick={handleLogout}><span className="avatar">{currentUser.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span><span className="user-info"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span><LogOut size={16} /></button></div>
     </aside>
     {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
@@ -666,7 +679,7 @@ function App() {
           {!searchPending && searchError && <p className="search-feedback search-fallback" role="status">{searchError}</p>}
           {!searchPending && searchResponse && inventorySearching && <p className="inventory-sr-status" role="status">{Number(searchResponse.total || 0).toLocaleString('en-IN')} {searchResponse.total === 1 ? 'product' : 'products'} found</p>}
           {productsError && !inventorySearching && <p role="alert" className="form-error">Could not load inventory: {productsError} <button className="text-button" onClick={() => setInventoryRevision((value) => value + 1)}>Retry</button></p>}
-          <InventoryTable products={productsLoading && !inventorySearching ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={inventorySearching ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (!inventorySearching && productsLoading)} localSearch={Boolean(searchError)} searching={inventorySearching} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={currentUser.role === 'Admin' ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} />
+          <InventoryTable products={productsLoading && !inventorySearching ? [] : filteredProducts} allProducts={searchProducts} warehouseFilter={warehouseFilter} canEdit={canEdit} canViewFitment={canInquire(currentUser)} onLocalFitment={setLocalFitmentProduct} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} page={productPage} pageSize={PRODUCT_PAGE_SIZE} total={inventorySearching ? (searchError ? filteredProducts.length : (searchResponse?.total || 0)) : productTotal} loading={searchPending || (!inventorySearching && productsLoading)} localSearch={Boolean(searchError)} searching={inventorySearching} onPageChange={setProductPage} onEdit={openEdit} onAlternatives={showAlternatives} onSell={openQuickSell} onAddToCart={addToCart} onDelete={canDeleteProducts ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} />
         </>}
         {page === 'Overview' && <Overview inventoryRevision={inventoryRevision} products={products} totalSkus={productTotal} productSummary={productSummary} activity={activity} orders={overviewOrders?.queue || []} orderStats={overviewOrders} report={salesReport} totalUnits={totalUnits} lowStock={lowStock} canEdit={canEdit} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onInventory={() => navClick('Inventory')} onImport={() => navClick('Import / export')} onAddProduct={addNewProduct} onSell={openQuickSell} onPacking={() => navClick('Packing')} onActivity={() => navClick('Activity')} onSalesHistory={() => navClick('Sales history')} onOpenProduct={(product) => { setQuery(product.sku); setPage('Inventory'); }} />}
         {page === 'OE mapping' && <OEMapping onAlternatives={showAlternatives} onSearch={(oe) => { setQuery(oe); setPage('Inventory'); }} />}
@@ -678,13 +691,14 @@ function App() {
         {page === 'Activity' && currentUser.role === 'Admin' && <ActivityPage events={auditActivity.events} sessions={auditActivity.sessions} users={users} retentionDays={auditActivity.retentionDays} loading={auditLoading || usersLoading} />}
         {page === 'Deletion center' && currentUser.role === 'Admin' && <DeletionCenter />}
         {page === 'System settings' && currentUser.role === 'Admin' && <SystemSettingsPage settings={systemSettings} saving={settingsSaving} onSave={saveSystemSettings} />}
-        {page === 'Orders' && <OrdersPage orders={orders} canCreate={canEdit || isSalesPerson} canPaymentLink={canInquire(currentUser)} onCreate={openNewOrder} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPaymentLink={openPaymentLink} onPhotos={setPhotoOrder} onApproved={approveSalesRequest} user={currentUser} />}
+        {page === 'Orders' && <OrdersPage orders={orders} canCreate={canSell} canPaymentLink={canInquire(currentUser)} onCreate={openNewOrder} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPaymentLink={openPaymentLink} onPhotos={setPhotoOrder} onApproved={approveSalesRequest} user={currentUser} />}
         {page === 'Packing' && <><PackerAlerts user={currentUser} /><OrdersPage orders={orders.filter((order) => ['ready_to_pack', 'accepted', 'packing'].includes(order.status))} canCreate={false} packingOnly user={currentUser} onAccept={acceptOrder} onStatus={changeOrderStatus} onInvoice={setInvoiceOrder} onPhotos={setPhotoOrder} /></>}
         {page === 'Inventory assistant' && <InventoryAssistant api={api} user={currentUser} />}
         {page === 'Sales history' && <SalesHistoryPage orders={orders} onInvoice={setInvoiceOrder} />}
         {page === 'Credit Buyer' && canInquire(currentUser) && <CreditBuyersPage api={api} user={currentUser} />}
         {page === 'Purchase' && canInquire(currentUser) && <PurchasesPage user={currentUser} api={api} />}
-        {page === 'Invoices' && canInquire(currentUser) && <InvoicesPage user={currentUser} />}
+        {page === 'Internal transfer' && ['Admin', 'Store Manager'].includes(currentUser.role) && <InternalTransfersPage user={currentUser} api={api} onStockChanged={() => setInventoryRevision(n => n + 1)} />}
+        {page === 'Invoices' && canInquire(currentUser) && <InvoicesPage user={currentUser} managerPermissions={systemSettings.managerPermissions} />}
         {page === 'Accounts' && ['Admin', 'Store Manager'].includes(currentUser.role) && <AccountsPage user={currentUser} />}
         {page === 'Transactions' && ['Admin', 'Store Manager'].includes(currentUser.role) && <TransactionsPage user={currentUser} />}
         {page === 'Payment Links' && canInquire(currentUser) && <PaymentLinksPage user={currentUser} links={paymentLinks} loading={paymentLinksLoading} saving={paymentLinksSaving} razorpay={razorpayStatus} onCreate={createCustomPaymentLink} onRefresh={refreshCustomPaymentLinks} />}
@@ -701,7 +715,7 @@ function App() {
       onNew={() => { setProductLookupOpen(false); setEditingProduct(null); setModalProduct({}); }} />}
     {modalProduct && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct || null} racks={racks} user={currentUser} onClose={() => setModalProduct(null)} onSave={saveProduct} />}
     {localFitmentProduct && <Modal title="Local Fitment" onClose={() => setLocalFitmentProduct(null)} wide><LocalFitmentContent api={api} initialSku={localFitmentProduct.sku || ''} canEdit={currentUser?.role === 'Admin'} /></Modal>}
-    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={openEdit} onDelete={currentUser.role === 'Admin' ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}
+    {altProduct && <AlternativesModal product={altProduct.product} products={altProduct.products} loading={altProduct.loading} error={altProduct.error} onClose={() => setAltProduct(null)} onSell={openQuickSell} onAddToCart={addToCart} canSell={canSell} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} onEdit={canEdit ? openEdit : undefined} onDelete={canDeleteProducts ? deleteProduct : undefined} onPrintLabel={openStickerGenerator} onLocalFitment={setLocalFitmentProduct} canViewFitment={canInquire(currentUser)} />}
     {whatsAppDraft && <WhatsAppMessageModal order={whatsAppDraft.order} kind={whatsAppDraft.kind} onClose={() => setWhatsAppDraft(null)} />}
     {orderModalOpen && <CreateOrderModal products={products} cartItems={cartItems} packers={packers} loading={packerLoading} initialWarehouse={currentUser.warehouse || 'KG'} user={currentUser} salesRequest={isSalesPerson} allowZeroStockSales={systemSettings.allowZeroStockSales} onWarehouseChange={loadPackers} onClose={() => setOrderModalOpen(false)} onSave={createOrder} />}
     {quickSellProduct && <QuickSaleModal key={quickSellProduct.id} product={quickSellProduct} packers={packers} loading={packerLoading} allowZeroStockSales={systemSettings.allowZeroStockSales || isSalesPerson} salesRequest={isSalesPerson} user={currentUser} onWarehouseChange={loadPackers} onClose={() => setQuickSellProduct(null)} onSave={createQuickSale} />}

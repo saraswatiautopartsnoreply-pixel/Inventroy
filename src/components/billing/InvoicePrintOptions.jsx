@@ -24,7 +24,7 @@ export function InvoicePrintOptions({ element, items, loadCompactItems, archiveD
       tab.opener = null;
       setArchiving(true); setError('');
       try {
-        const result = await api('/invoices/' + archiveDocument.type + '/' + encodeURIComponent(archiveDocument.id) + '/archive',
+        const result = await api('/invoices/' + archiveDocument.type + '/' + encodeURIComponent(archiveDocument.id) + '/archive' + (archiveDocument.accountId ? '?accountId=' + encodeURIComponent(archiveDocument.accountId) : ''),
           { method: 'POST', body: JSON.stringify({ compact }) });
         tab.location.href = result.previewUrl;
         onClose();

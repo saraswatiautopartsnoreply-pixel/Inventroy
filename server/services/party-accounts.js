@@ -1,10 +1,13 @@
+import { effectiveInvoiceDay } from '../../shared/sale-dates.js';
+import { hasManagerPermission } from '../../shared/manager-permissions.js';
 import { randomBytes } from 'node:crypto';
+import { returnInvoiceNumber } from './return-invoices.js';
+import { parseCreditLimit } from './credit-limits.js';
 
 export const ACCOUNT_TYPES = ['customer', 'supplier', 'both', 'other'];
 export const ACCOUNT_WAREHOUSES = ['KG', 'SPB', 'BG', 'PB'];
 export const nameKey = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
-export const accountScope = user => user?.role === 'Admin' ? {}
-  : user?.role === 'Store Manager' && ACCOUNT_WAREHOUSES.includes(user.warehouse) ? { warehouse: user.warehouse } : null;
+export const accountScope = user => ['Admin', 'Store Manager'].includes(user?.role) && hasManagerPermission(user, 'accounts') ? {} : null;
 export const supportsParty = (account, side) => account?.active !== false
   && (account?.type === side || account?.type === 'both');
 export const partyCode = () => 'ACC-' + randomBytes(8).toString('hex').toUpperCase();
@@ -17,13 +20,15 @@ export function accountInput(body = {}) {
   const name = String(body.name || '').trim().replace(/\s+/g, ' ');
   const fields = Object.fromEntries(['phone', 'email', 'gstin', 'address', 'notes', 'contactPerson', 'paymentTerms'].map(key => [key, String(body[key] || '').trim()]));
   fields.gstin = fields.gstin.toUpperCase();
+  const limit = Object.hasOwn(body, 'creditLimit') ? parseCreditLimit(body.creditLimit) : null;
+  if (limit?.error) return limit;
   if (!name || name.length > 160 || !ACCOUNT_TYPES.includes(body.type)) return { error: 'Enter a party name and type.' };
   if (fields.phone.length > 40 || fields.email.length > 200 || fields.address.length > 500 || fields.notes.length > 1000
     || fields.contactPerson.length > 160 || fields.paymentTerms.length > 200
     || (fields.gstin && !/^[0-9A-Z]{15}$/.test(fields.gstin)) || (fields.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)))
     return { error: 'Check the contact details and 15-character GSTIN.' };
   return { value: { name, nameKey: nameKey(name), identityKey: nameKey(name) + '|' + fields.gstin,
-    type: body.type, ...fields, active: body.active !== false } };
+    type: body.type, ...fields, active: body.active !== false, ...(limit ? { creditLimitPaise: limit.paise } : {}) } };
 }
 
 const paise = value => Math.round(Number(value || 0) * 100);
@@ -68,7 +73,7 @@ export function partyLedgerRows(accountId, { orders = [], purchases = [], postin
     if (String(order.customerAccountId) !== accountId || !['ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed'].includes(order.status)) continue;
     const id = String(order._id || order.id), ref = order.invoiceNumber || order.orderNumber;
     const document = { type: 'sales', id };
-    add('sale-' + id, order.approvedAt || order.createdAt, order.warehouse, 'debit', paise(order.total), 'Sales invoice', ref, order.orderNumber, document);
+    add('sale-' + id, effectiveInvoiceDay(order), order.warehouse, 'debit', paise(order.total), 'Sales invoice', ref, order.orderNumber, document);
     const payments = order.creditPayments || [];
     const initial = paise(order.amountPaid) - payments.reduce((n, p) => n + paise(p.amount), 0);
     const initialDate = ['razorpay', 'woocommerce'].includes(order.paymentMethod) ? order.updatedAt : order.approvedAt || order.createdAt;
@@ -99,7 +104,7 @@ export function partyLedgerRows(accountId, { orders = [], purchases = [], postin
     const id = String(p._id || p.id), before = rows.length;
     add('posting-' + id, p.date, p.warehouse, p.side, p.amountPaise,
       ({ opening: 'Opening balance', reversal: 'Reversal', receipt: 'Receipt', payment: 'Payment',
-        sales_return: 'Sales return', purchase_return: 'Purchase return' })[p.kind] || 'Adjustment', p.reference,
+        sales_return: 'Sales return', purchase_return: 'Purchase return' })[p.kind] || 'Adjustment', returnInvoiceNumber(p) || p.reference,
       [p.method, p.reason].filter(Boolean).join(' · '), { type: 'posting', id });
     if (rows.length > before && ['opening', 'adjustment', 'receipt', 'payment'].includes(p.kind) && !reversed.has(id)) rows.at(-1).reversibleId = id;
   }

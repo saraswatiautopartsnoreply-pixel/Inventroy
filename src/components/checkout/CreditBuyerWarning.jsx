@@ -23,7 +23,7 @@ export function useCreditBuyerWarning() {
   const decide = (proceed) => { const resolve = resolver.current; resolver.current = null; setMatches(null); resolve?.(proceed); };
   const warning = matches && <Modal title="Credit buyer outstanding" onClose={() => decide(false)} className="checkout-credit-warning">
     <div className="checkout-credit-body" role="alert">
-      <p>Matching by name, phone or GSTIN found an outstanding balance. {accountLinked ? 'Verify the outstanding balance for the selected account before continuing.' : creditMode ? 'Choose the existing buyer to use their saved name and add this sale to their balance.' : 'Check the buyer before continuing.'}</p>
+      <p>Matching by name, phone or GSTIN found an existing credit buyer. {accountLinked ? 'Verify the selected account before continuing.' : creditMode ? 'Choose the existing buyer to apply their credit limit and add this sale to their balance.' : 'Check the buyer before continuing.'}</p>
       {matches.map((match, index) => <div className="checkout-credit-match" key={index}>
         <div><strong>{match.name}</strong><small>{match.phoneEnding ? `Phone ending ${match.phoneEnding} · ` : ''}{match.orders} outstanding order{match.orders === 1 ? '' : 's'}{match.matchedBy === 'name' ? ' · Name match' : ''}</small></div>
         <b>{fmt(match.due)}</b>

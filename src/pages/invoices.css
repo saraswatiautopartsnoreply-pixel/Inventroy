@@ -32,7 +32,7 @@ html[data-theme="dark"] .invoices-page {
   --inv-red-bg: #492d36;
 }
 .invoices-page .page-heading { align-items: center; margin-bottom: 16px; }
-.invoices-page .invoice-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--inv-border); margin: 0 0 14px; }
+.invoices-page .invoice-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--inv-border); margin: 0 0 14px; }
 .invoices-page .invoice-tabs button {
   display: inline-flex; align-items: center; gap: 7px; padding: 10px 13px;
   border: 0; border-bottom: 2px solid transparent; background: transparent;

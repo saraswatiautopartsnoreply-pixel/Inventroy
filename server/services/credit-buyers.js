@@ -1,3 +1,5 @@
+import { hasManagerPermission } from '../../shared/manager-permissions.js';
+
 export const CREDIT_PAYMENT_METHODS = ['cash', 'card', 'upi', 'bank_transfer'];
 
 export function indiaDate(now = Date.now()) {
@@ -12,11 +14,19 @@ export function validCreditDate(value) {
 }
 
 export function creditScope(user) {
+  if (!hasManagerPermission(user, 'creditBuyers')) return null;
   if (user?.role === 'Admin') return {};
   if (user?.role === 'Store Manager' && user.warehouse) return { warehouse: user.warehouse };
   if (user?.role === 'Sales Person' && user.id) return { createdById: user.id };
   return null;
 }
+
+export const creditBuyerScope = user => user?.role === 'Store Manager' && hasManagerPermission(user, 'creditBuyers') ? {} : creditScope(user);
+
+// Payment endpoints also serve regular orders, so cross-warehouse access is limited to credit sales.
+export const paymentOrderScope = user => user?.role === 'Store Manager' ? {} : creditScope(user);
+export const canAccessPaymentOrder = (user, order) => user?.role !== 'Store Manager' ||
+  (Boolean(user.warehouse) && user.warehouse === order?.warehouse) || order?.creditSale === true || order?.paymentMethod === 'credit';
 
 export function creditBalance(order) {
   return Math.max(0, Math.round((Number(order.total || 0) - Number(order.amountPaid || 0)) * 100) / 100);

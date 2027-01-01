@@ -30,7 +30,7 @@ export function InventoryTable({ products, allProducts, warehouseFilter, canEdit
     };
   }, [contextMenu]);
   const openMenu = (event, product, fromButton = false) => {
-    if (!canEdit && !canViewFitment) return;
+    if (!canEdit && !canViewFitment && !onDelete) return;
     event.preventDefault(); event.stopPropagation();
     const rect = fromButton ? event.currentTarget.getBoundingClientRect() : null;
     openerRef.current = fromButton ? event.currentTarget : null;
@@ -80,7 +80,7 @@ export function InventoryTable({ products, allProducts, warehouseFilter, canEdit
             <td className="inventory-actions">
               {canSell && <><button type="button" className="row-action cart-row-action" onClick={event => { event.stopPropagation(); onAddToCart(product); }} aria-label={`Add ${displayName} to cart`} title="Add to cart"><ShoppingCart size={16} /></button>
                 <button type="button" className="row-action sell-action" disabled={qty <= 0 && !allowZeroStockSales} onClick={event => { event.stopPropagation(); onSell(product); }} title={qty <= 0 && !allowZeroStockSales ? 'Zero-stock sales are disabled in System settings' : 'Sell ' + displayName}>Sell</button></>}
-              {(canEdit || canViewFitment) && <button type="button" className="row-action inventory-more" aria-label={`More actions for ${displayName}`} aria-haspopup="menu" aria-expanded={contextMenu?.product.id === product.id} onClick={event => openMenu(event, product, true)}><MoreHorizontal size={18} /></button>}
+              {(canEdit || canViewFitment || onDelete) && <button type="button" className="row-action inventory-more" aria-label={`More actions for ${displayName}`} aria-haspopup="menu" aria-expanded={contextMenu?.product.id === product.id} onClick={event => openMenu(event, product, true)}><MoreHorizontal size={18} /></button>}
             </td>
           </tr>;
         })}
@@ -96,7 +96,7 @@ export function InventoryTable({ products, allProducts, warehouseFilter, canEdit
       {canViewFitment && <button role="menuitem" onClick={() => runAction(onLocalFitment)}><CarFront size={15} /> Local Fitment</button>}
       <button role="menuitem" onClick={() => runAction(searchFitment)}><Search size={15} /> AI fitment research</button>
       {canEdit && <button role="menuitem" onClick={() => runAction(onPrintLabel)}><Printer size={15} /> Print product label</button>}
-      {canEdit && onDelete && <button role="menuitem" className="context-delete" onClick={() => runAction(onDelete)}><Trash2 size={15} /> Delete product</button>}
+      {onDelete && <button role="menuitem" className="context-delete" onClick={() => runAction(onDelete)}><Trash2 size={15} /> Delete product</button>}
     </div>, document.body)}
     {fitmentResearch && <FitmentResearchModal research={fitmentResearch} onCheck={index => checkFitmentNumber(fitmentResearch, index, fitmentRequestRef, setFitmentResearch)} onClose={() => { fitmentRequestRef.current.runId += 1; fitmentRequestRef.current.busy = false; setFitmentResearch(null); }} />}
   </section>;

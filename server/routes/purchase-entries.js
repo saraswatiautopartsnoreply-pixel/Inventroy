@@ -191,11 +191,13 @@ export function registerPurchaseRoutes(context) {
   });
   app.post('/api/purchases/:id/payments', requireAuth, requireInquiry, async (request, response, next) => {
     try {
-      const scope = scopeFor(request, response); if (!scope) return;
       const side = request.body?.side;
       if (!['supplier', 'customer'].includes(side)) return response.status(400).json({ error: 'Choose supplier or customer.' });
-      const entry = await findEntry(request.params.id, scope);
-      if (!entry) return response.status(404).json({ error: 'Purchase not found.' });
+      const accountId = String(request.body?.accountId || '');
+      const accountAccess = ['Admin', 'Store Manager'].includes(request.user.role) && /^[a-f\d]{24}$/i.test(accountId);
+      const scope = accountAccess ? {} : scopeFor(request, response); if (!scope) return;
+      const entry = await findEntry(request.params.id, accountAccess ? {} : scope);
+      if (!entry || (accountAccess && String(entry[side + 'AccountId']) !== accountId)) return response.status(404).json({ error: 'Purchase not found.' });
       if (!['received', 'direct_sent'].includes(entry.status)) return response.status(409).json({ error: 'Confirm the purchase before recording payments.' });
       const requestId = String(request.body?.requestId || '');
       if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestId)) return response.status(400).json({ error: 'A valid payment request ID is required.' });
@@ -215,7 +217,7 @@ export function registerPurchaseRoutes(context) {
       const payment = { ...input.value, requestId, recordedById: request.user.id, recordedByName: request.user.name, recordedAt: new Date() };
       let updated;
       if (context.dataSource === 'mongodb') {
-        updated = await PurchaseEntry.findOneAndUpdate({ _id: entry._id, ...scope, settlementVersion: versionFilter(entry), status: { $in: ['received', 'direct_sent'] } },
+        updated = await PurchaseEntry.findOneAndUpdate({ _id: entry._id, ...(accountAccess ? { [side + 'AccountId']: accountId } : scope), settlementVersion: versionFilter(entry), status: { $in: ['received', 'direct_sent'] } },
           { $push: { [key]: payment }, $inc: { settlementVersion: 1 } }, { new: true, runValidators: true }).lean();
         if (!updated) return response.status(409).json({ error: 'Payment details changed. Refresh and try again.' });
       } else {

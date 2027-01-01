@@ -2,9 +2,11 @@ import { resolvePartyAccount } from '../services/party-account-store.js';
 import { accountCustomer } from '../services/party-accounts.js';
 import { calculateGstTotals, isGstRate, lineGstAmounts, productGstRate } from '../../shared/gst.js';
 import { salesWindow } from '../services/sales-window.js';
+import { indiaDay, parseSaleDates } from '../../shared/sale-dates.js';
 import { creditScope, validCreditDate } from '../services/credit-buyers.js';
 import { checkoutCreditMatches, checkoutCreditQuery, groupCreditOrders, loadCreditOrderMetadata } from '../services/checkout-credit.js';
 import { saveWithOrderReferences } from '../services/order-references.js';
+import { assertCreditCapacity, assertDemoCreditCapacity } from '../services/credit-limits.js';
 export function registerSalesRoutes(context) {
   const {
     ActivityEvent,
@@ -84,7 +86,10 @@ export function registerSalesRoutes(context) {
   app.get('/api/orders/:id/print-categories', requireAuth, async (request, response, next) => {
     try {
       const user = request.user;
-      const scope = user.role === 'Admin' ? {} : user.role === 'Sales Person' ? { createdById: user.id }
+      const accountId = String(request.query?.accountId || '');
+      if (accountId && (!['Admin', 'Store Manager'].includes(user.role) || !/^[a-f\d]{24}$/i.test(accountId)))
+        return response.status(403).json({ error: 'Account access required.' });
+      const scope = accountId ? { customerAccountId: accountId } : user.role === 'Admin' ? {} : user.role === 'Sales Person' ? { createdById: user.id }
         : user.role === 'Store Manager' ? { warehouse: user.warehouse }
           : user.role === 'Packer' ? { assignedTo: user.id, warehouse: user.warehouse } : null;
       if (!scope) return response.status(403).json({ error: 'Order access required.' });
@@ -217,11 +222,14 @@ export function registerSalesRoutes(context) {
       const query = String(request.query.q || '').trim().slice(0, 100);
       const period = { $gte: window.since, $lte: window.until };
       if (context.dataSource === 'mongodb') {
-        const filter = { type: 'sale_created', occurredAt: period };
+        const filter = { type: 'sale_created', $and: [{ $or: [
+          { saleDate: { $gte: indiaDay(window.since), $lte: indiaDay(window.until) } },
+          { saleDate: { $in: ['', null] }, occurredAt: period }
+        ] }] };
         if (request.user.role === 'Sales Person') filter.actorId = request.user.id;
         if (query) {
           const safe = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          filter.$or = [{ orderNumber: { $regex: safe, $options: 'i' } }, { customerName: { $regex: safe, $options: 'i' } }, { actorName: { $regex: safe, $options: 'i' } }, { 'items.sku': { $regex: safe, $options: 'i' } }, { 'items.name': { $regex: safe, $options: 'i' } }];
+          filter.$and.push({ $or: [{ orderNumber: { $regex: safe, $options: 'i' } }, { customerName: { $regex: safe, $options: 'i' } }, { actorName: { $regex: safe, $options: 'i' } }, { 'items.sku': { $regex: safe, $options: 'i' } }, { 'items.name': { $regex: safe, $options: 'i' } }] });
         }
         const [items, totals] = await Promise.all([
           ActivityEvent.find(filter).sort({ occurredAt: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
@@ -235,7 +243,7 @@ export function registerSalesRoutes(context) {
         summary.bestSeller = totals[0]?.best[0]?._id || '';
         return response.json({ items, page, pageSize, count, pages: Math.max(1, Math.ceil(count / pageSize)), summary, window, retentionDays: auditRetentionDays });
       }
-      const matching = context.demoActivityEvents.filter((event) => event.type === 'sale_created' && new Date(event.occurredAt) >= window.since && new Date(event.occurredAt) <= window.until && (request.user.role !== 'Sales Person' || event.actorId === request.user.id) && (!query || [event.orderNumber, event.customerName, event.actorName, ...event.items.flatMap((item) => [item.sku, item.name])].some((value) => String(value || '').toLowerCase().includes(query.toLowerCase()))));
+      const matching = context.demoActivityEvents.filter((event) => event.type === 'sale_created' && (event.saleDate ? event.saleDate >= indiaDay(window.since) && event.saleDate <= indiaDay(window.until) : new Date(event.occurredAt) >= window.since && new Date(event.occurredAt) <= window.until) && (request.user.role !== 'Sales Person' || event.actorId === request.user.id) && (!query || [event.orderNumber, event.customerName, event.actorName, ...event.items.flatMap((item) => [item.sku, item.name])].some((value) => String(value || '').toLowerCase().includes(query.toLowerCase()))));
       const start = (page - 1) * pageSize;
       const summary = matching.reduce((total, event) => ({ salesTotal: total.salesTotal + event.total, orderCount: total.orderCount + 1, unitsSold: total.unitsSold + event.items.reduce((sum, item) => sum + item.quantity, 0) }), { salesTotal: 0, orderCount: 0, unitsSold: 0 });
       const units = new Map();
@@ -248,6 +256,8 @@ export function registerSalesRoutes(context) {
   app.post('/api/orders', requireAuth, async (request, response, next) => {
     try {
       const salesRequest = request.user.role === 'Sales Person';
+      const dates = parseSaleDates(request.body);
+      if (dates.error) return response.status(400).json({ error: dates.error });
       if (!salesRequest && !canManage(request.user)) return response.status(403).json({ error: 'Sales Person or Store Manager access required.' });
       const warehouse = String(request.body.warehouse || '').toUpperCase();
       const counterSale = request.body.counterSale === true;
@@ -282,6 +292,12 @@ export function registerSalesRoutes(context) {
         const root = group?.orders.find(order => String(order._id || order.id) === selectedId) || group?.orders[0];
         if (!root) return response.status(409).json({ error: 'Credit buyer not found. Check the buyer and try again.' });
         creditBuyerId = selectedId;
+        const linkedAccounts = [...new Set(group.orders.map(item => item.customerAccountId).filter(Boolean))];
+        if (linkedAccounts.length > 1) return response.status(409).json({ error: 'This buyer matches multiple accounts. Select the correct saved account.' });
+        if (linkedAccounts.length === 1) {
+          customerAccountId = String(linkedAccounts[0]);
+          creditBuyerId = '';
+        }
         customer.name = group.name;
         customer.phone = root.customer?.phone || customer.phone;
         customer.gstin = root.customer?.gstin || customer.gstin;
@@ -334,13 +350,24 @@ export function registerSalesRoutes(context) {
       const amountPaid = requestUpiLink ? 0 : Math.min(total, Math.max(0, Number(request.body.amountPaid ?? (['credit', 'razorpay'].includes(paymentMethod) ? 0 : total))));
       const initialStatus = salesRequest ? 'pending_approval' : counterSale ? 'completed' : 'ready_to_pack';
       const order = { orderNumber: createOrderNumber('SO'), invoiceNumber: createOrderNumber('INV'), source: 'manual', createdById: request.user.id, createdByName: request.user.name, createdByRole: request.user.role, customer, warehouse, items: orderItems, subtotal, discountAmount, shippingAmount, taxRate, taxAmount, total, paymentMethod, amountPaid, paymentStatus: amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid', balanceDue: Math.max(0, total - amountPaid), status: initialStatus, statusHistory: [{ status: initialStatus, userId: request.user.id, userName: request.user.name, note: salesRequest ? `Sale request sent to ${warehouse} manager; stock unchanged pending approval` : counterSale ? 'Counter sale created' : `Order created for ${packer.name}` }], notes: String(request.body.notes || '').slice(0, 1000) };
+      Object.assign(order, dates);
       if (counterSale) { order.counterSale = true; order.statusHistory = []; }
       if (customerAccountId) order.customerAccountId = customerAccountId;
       if (requestUpiLink) order.paymentLinkPreference = 'upi';
       if (paymentMethod === 'credit') { order.creditSale = true; order.creditDueDate = creditDueDate; if (creditBuyerId) order.creditBuyerId = creditBuyerId; }
       if (context.dataSource === 'mongodb') {
         if (salesRequest) {
-          const [saved] = await saveWithOrderReferences(order, createOrderNumber, () => Order.create([order]));
+          const [saved] = await saveWithOrderReferences(order, createOrderNumber, async () => {
+            const session = await mongoose.startSession();
+            try {
+              let created;
+              await session.withTransaction(async () => {
+                await assertCreditCapacity(order, { Order, session });
+                [created] = await Order.create([order], { session });
+              });
+              return [created];
+            } finally { await session.endSession(); }
+          });
           return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` });
         }
         const saved = await saveWithOrderReferences(order, createOrderNumber,
@@ -349,6 +376,7 @@ export function registerSalesRoutes(context) {
         await invalidateSearchCache();
         return response.status(201).json({ order: saved });
       }
+      assertDemoCreditCapacity(order, context.demoOrders || []);
       const saved = { ...order, id: `o-${Date.now()}`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (salesRequest) { context.demoOrders.unshift(saved); return response.status(201).json({ order: normalizeOrder(saved), message: `Request sent to ${warehouse} for approval. Stock has not changed.` }); }
       reserveDemoOrder(saved, counterSale ? request.user : packer, allowZeroStockSales, counterSale);

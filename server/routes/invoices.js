@@ -1,6 +1,9 @@
+import { canManage, canManageWarehouse } from '../middleware/roles.js';
+import { effectiveInvoiceDay, parseSaleDates } from '../../shared/sale-dates.js';
 import { purchaseScope, purchaseSettlement, PURCHASE_WAREHOUSES } from '../services/purchase-entries.js';
 import { createInvoiceArchive, invoicePublicOrigin } from '../services/invoice-archive.js';
 import { invoiceSnapshot } from '../services/invoice-pdf.js';
+import { registerReturnInvoiceRoutes } from './return-invoices.js';
 
 const saleScope = user => user?.role === 'Admin' ? {}
   : user?.role === 'Store Manager' && PURCHASE_WAREHOUSES.includes(user.warehouse) ? { warehouse: user.warehouse }
@@ -18,35 +21,74 @@ function summary(entry, type) {
   return { id: idOf(entry), reference: sale ? entry.invoiceNumber : entry.number,
     secondary: sale ? entry.orderNumber : entry.supplierReference || '',
     party: sale ? entry.customer?.name : entry.supplier, warehouse: entry.warehouse,
-    date: sale ? entry.approvedAt || entry.createdAt : entry.reviewedAt || entry.createdAt,
+    date: sale ? effectiveInvoiceDay(entry) : entry.reviewedAt || entry.createdAt,
     status: sale ? entry.paymentStatus || 'unpaid' : purchaseSettlement(entry).supplier.status,
     total: sale ? Number(entry.total || 0) : totalPurchase(entry) };
 }
 
 export function registerInvoiceRoutes(context) {
+  registerReturnInvoiceRoutes(context);
   const { app, requireAuth, requireInquiry, Order, PurchaseEntry, mongoose } = context;
+  app.patch('/api/invoices/sales/:id/issue-date', requireAuth, requireInquiry, async (req, res, next) => {
+    try {
+      if (!canManage(req.user)) return res.status(403).json({ error: 'Manager access required.' });
+      const dates = parseSaleDates({ invoiceIssueDate: req.body?.invoiceIssueDate });
+      if (!req.body?.invoiceIssueDate || dates.error) return res.status(400).json({ error: dates.error || 'Enter an invoice issue date.' });
+      const scope = saleScope(req.user);
+      if (!scope) return res.status(403).json({ error: 'Invoice access required.' });
+      const filter = { _id: req.params.id, ...scope, status: { $in: saleStatuses } };
+      let entry;
+      if (context.dataSource === 'mongodb') {
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Invoice not found.' });
+        entry = await Order.findOne(filter).lean();
+      } else entry = (context.demoOrders || []).find(item => idOf(item) === req.params.id && saleStatuses.includes(item.status)
+        && Object.entries(scope).every(([key, value]) => String(item[key]) === String(value)));
+      if (!entry || !canManageWarehouse(req.user, entry.warehouse)) return res.status(404).json({ error: 'Invoice not found.' });
+      const previous = effectiveInvoiceDay(entry);
+      if (previous !== dates.invoiceIssueDate) {
+        const change = { previous, date: dates.invoiceIssueDate, changedById: req.user.id, changedByName: req.user.name, changedAt: new Date() };
+        if (context.dataSource === 'mongodb') {
+          entry = await Order.findOneAndUpdate({ ...filter, invoiceIssueDate: entry.invoiceIssueDate || { $in: ['', null] } },
+            { $set: { invoiceIssueDate: dates.invoiceIssueDate }, $push: { invoiceDateChanges: change } }, { new: true }).lean();
+          if (!entry) return res.status(409).json({ error: 'The invoice changed. Reopen it and try again.' });
+        } else {
+          entry.invoiceIssueDate = dates.invoiceIssueDate;
+          (entry.invoiceDateChanges ||= []).push(change);
+        }
+      }
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ invoice: saleView(entry) });
+    } catch (error) { return next(error); }
+  });
   const access = (req, res) => {
     const type = req.params.type;
     if (!['sales', 'purchases'].includes(type)) { res.status(404).json({ error: 'Invoice type not found.' }); return null; }
-    const scope = type === 'sales' ? saleScope(req.user) : purchaseScope(req.user);
+    const accountId = req.params.id && String(req.query.accountId || '');
+    if (accountId && (!canManage(req.user) || !/^[a-f\d]{24}$/i.test(accountId))) {
+      res.status(403).json({ error: 'Account access required.' }); return null;
+    }
+    const linked = accountId ? (type === 'sales' ? { customerAccountId: accountId }
+      : { $or: [{ supplierAccountId: accountId }, { customerAccountId: accountId }] }) : {};
+    const scope = accountId ? {} : type === 'sales' ? saleScope(req.user) : purchaseScope(req.user);
     if (!scope) { res.status(403).json({ error: 'Invoice access required.' }); return null; }
     const warehouse = String(req.query.warehouse || 'ALL');
     if (warehouse !== 'ALL' && (!PURCHASE_WAREHOUSES.includes(warehouse) || (scope.warehouse && warehouse !== scope.warehouse))) {
       res.status(403).json({ error: 'Warehouse unavailable.' }); return null;
     }
-    return { type, scope: { ...scope, ...(warehouse === 'ALL' ? {} : { warehouse }) },
+    return { type, linked, accountId, scope: { ...scope, ...(warehouse === 'ALL' ? {} : { warehouse }) },
       model: type === 'sales' ? Order : PurchaseEntry, statuses: type === 'sales' ? saleStatuses : purchaseStatuses,
       demo: type === 'sales' ? context.demoOrders : context.demoPurchases };
   };
   const matches = (entry, permission) => permission.statuses.includes(entry.status)
+    && (!permission.accountId || String(entry.customerAccountId) === permission.accountId || (permission.type === 'purchases' && String(entry.supplierAccountId) === permission.accountId))
     && Object.entries(permission.scope).every(([key, value]) => String(entry[key]) === String(value));
   app.post('/api/invoices/:type/:id/archive', requireAuth, requireInquiry, async (req, res, next) => {
     try {
       const permission = access(req, res); if (!permission) return;
       if (context.dataSource !== 'mongodb') return res.status(503).json({ error: 'Invoice archives require MongoDB and Backblaze.' });
-      const { type, scope, model, statuses } = permission;
+      const { type, scope, linked, model, statuses } = permission;
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Invoice not found.' });
-      const entry = await model.findOne({ _id: req.params.id, ...scope, status: { $in: statuses } }).lean();
+      const entry = await model.findOne({ _id: req.params.id, ...scope, ...linked, status: { $in: statuses } }).lean();
       if (!entry) return res.status(404).json({ error: 'Invoice not found.' });
       const compact = req.body?.compact === true;
       const catalog = new Map();
@@ -98,11 +140,11 @@ export function registerInvoiceRoutes(context) {
   app.get('/api/invoices/:type/:id', requireAuth, requireInquiry, async (req, res, next) => {
     try {
       const permission = access(req, res); if (!permission) return;
-      const { type, scope, model, statuses } = permission;
+      const { type, scope, linked, model, statuses } = permission;
       let entry;
       if (context.dataSource === 'mongodb') {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Invoice not found.' });
-        entry = await model.findOne({ _id: req.params.id, ...scope, status: { $in: statuses } }).lean();
+        entry = await model.findOne({ _id: req.params.id, ...scope, ...linked, status: { $in: statuses } }).lean();
       } else entry = (permission.demo || []).find(item => idOf(item) === req.params.id && matches(item, permission));
       if (!entry) return res.status(404).json({ error: 'Invoice not found.' });
       res.set('Cache-Control', 'private, no-store');

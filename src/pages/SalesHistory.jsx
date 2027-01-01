@@ -102,7 +102,7 @@ export function SalesHistoryPage({ orders, onInvoice }) {
             <td className="numeric">{item.quantity} <small className="inline-unit">{item.unit || 'PCS'}</small></td>
             <td className="numeric">{fmt(item.unitPrice)}</td><td className="numeric"><strong>{fmt(item.lineTotal)}</strong></td>
             <td><strong>{event.actorName || 'Not recorded'}</strong><small>{[event.actorRole, event.warehouse].filter(Boolean).join(' · ')}</small></td>
-            <td>{dateTime(event.occurredAt)}</td>
+              <td>{event.saleDate ? new Date(event.saleDate + 'T12:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : dateTime(event.occurredAt)}</td>
           </tr>)}
           {!lines.length && <tr><td className="sales-history-empty" colSpan="7">{loading ? 'Loading sales history…' : error ? 'Sales history could not be loaded.' : dateRange === 'custom' && !appliedDates ? 'Choose dates and apply the range.' : query ? 'No sales match this search.' : 'No sales recorded for this period.'}</td></tr>}</tbody>
         </table>

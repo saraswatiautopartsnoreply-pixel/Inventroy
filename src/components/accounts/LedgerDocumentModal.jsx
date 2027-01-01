@@ -5,6 +5,7 @@ import { fmt } from '../../utils/app-constants.js';
 import { Modal } from '../Modal.jsx';
 import { InvoiceModal } from '../billing/InvoiceModal.jsx';
 import { PurchaseInvoiceModal } from '../billing/PurchaseInvoiceModal.jsx';
+import { ReturnInvoiceModal } from '../billing/ReturnInvoiceModal.jsx';
 
 const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
@@ -15,24 +16,27 @@ export function LedgerDocumentModal({ accountId, row, onClose, onChanged }) {
   const [recording, setRecording] = useState(false);
   const { type, id } = row.document;
   const invoice = type === 'sales' || type === 'purchases';
+  const returnType = row.kind === 'Sales return' ? 'sales' : row.kind === 'Purchase return' ? 'purchases' : '';
   useEffect(() => {
     const controller = new AbortController();
-    const path = invoice ? '/invoices/' + type + '/' + encodeURIComponent(id) + '?warehouse=' + encodeURIComponent(row.warehouse)
+    const path = returnType ? '/return-invoices/' + returnType + '/' + encodeURIComponent(id) + '?accountId=' + encodeURIComponent(accountId)
+      : invoice ? '/invoices/' + type + '/' + encodeURIComponent(id) + '?warehouse=' + encodeURIComponent(row.warehouse) + '&accountId=' + encodeURIComponent(accountId)
       : '/accounts/' + encodeURIComponent(accountId) + '/documents/' + type + '/' + encodeURIComponent(id);
     api(path, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) { setData(result); setError(''); }
     }).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [accountId, type, id, invoice, row.warehouse, revision]);
+  }, [accountId, type, id, invoice, returnType, row.warehouse, revision]);
   const context = ['Receipt', 'Payment', 'Purchase customer sale'].includes(row.kind) ? {
     label: row.kind, reference: row.reference, amount: row.amountPaise / 100, date: row.date, method: row.detail,
   } : null;
-  if (data?.invoice && type === 'sales') return <InvoiceModal order={data.invoice} onClose={onClose} ledgerContext={context} />;
+  if (data?.invoice && returnType) return <ReturnInvoiceModal entry={data.invoice} onClose={onClose} />;
+  if (data?.invoice && type === 'sales') return <InvoiceModal order={data.invoice} onClose={onClose} ledgerContext={context} accountId={accountId} />;
   if (data?.invoice && type === 'purchases') {
     const entry = data.invoice;
     const canRecord = row.kind === 'Purchase' && String(entry.supplierAccountId) === accountId && entry.settlement?.supplier?.duePaise > 0;
-    if (recording && canRecord) return <LedgerSupplierPayment entry={entry} onCancel={() => setRecording(false)} onSaved={onChanged || onClose} />;
-    return <PurchaseInvoiceModal entry={entry} onClose={onClose} ledgerContext={context} onRecordPayment={canRecord ? () => setRecording(true) : null} />;
+    if (recording && canRecord) return <LedgerSupplierPayment entry={entry} accountId={accountId} onCancel={() => setRecording(false)} onSaved={onChanged || onClose} />;
+    return <PurchaseInvoiceModal entry={entry} onClose={onClose} ledgerContext={context} accountId={accountId} onRecordPayment={canRecord ? () => setRecording(true) : null} />;
   }
   const document = data?.document;
   return <Modal title={invoice ? 'Document details' : type === 'note' ? 'Note details' : 'Posting details'} onClose={onClose}>
@@ -55,7 +59,7 @@ export function LedgerDocumentModal({ accountId, row, onClose, onChanged }) {
   </Modal>;
 }
 
-function LedgerSupplierPayment({ entry, onCancel, onSaved }) {
+function LedgerSupplierPayment({ entry, accountId, onCancel, onSaved }) {
   const [amount, setAmount] = useState(String(entry.settlement.supplier.duePaise / 100));
   const [method, setMethod] = useState(entry.supplierMethod && entry.supplierMethod !== 'credit' ? entry.supplierMethod : 'cash');
   const [reference, setReference] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -64,7 +68,7 @@ function LedgerSupplierPayment({ entry, onCancel, onSaved }) {
     event.preventDefault(); if (busy) return; setBusy(true); setError('');
     try {
       await api('/purchases/' + encodeURIComponent(entry.id) + '/payments', { method: 'POST',
-        body: JSON.stringify({ side: 'supplier', amount: Number(amount), method, reference, requestId }) });
+        body: JSON.stringify({ accountId, side: 'supplier', amount: Number(amount), method, reference, requestId }) });
       onSaved();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };

@@ -66,7 +66,10 @@ test('credit list and payments include legacy sales and enforce scope', async ()
   assert.equal(listed.items.length, 2);
   assert.equal(listed.summary.due, 300);
   const scoped = await call('get /api/credit-buyers', { user: { role: 'Store Manager', warehouse: 'KG' }, query: {} });
-  assert.equal(scoped.items.length, 1);
+  assert.equal(scoped.items.length, 2);
+  const manager = { role: 'Store Manager', warehouse: 'KG', id: 'm1', name: 'Manager' };
+  const crossWarehouse = await call('patch /api/credit-buyers/:id/due-date', { user: manager, params: { id: '2' }, body: { dueDate: '2027-04-01' } });
+  assert.equal(crossWarehouse.buyer.dueDate, '2027-04-01');
   const denied = response();
   await call('post /api/credit-buyers/:id/payments', { user: { role: 'Sales Person', id: 's2' }, params: { id: '1' }, body: { amount: 10, method: 'cash' } }, denied);
   assert.equal(denied.statusCode, 404);

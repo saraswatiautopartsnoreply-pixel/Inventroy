@@ -9,6 +9,39 @@ const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maxi
 const date = value => value ? new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const methods = { cash: 'Cash', card: 'Card', upi: 'UPI', bank_transfer: 'Bank transfer', razorpay: 'Razorpay link', upi_link: 'UPI payment link' };
 
+function BuyerLimit({ group, api, canEdit, onChanged }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async event => {
+    event.preventDefault(); if (busy) return;
+    setBusy(true); setError('');
+    try {
+      await api('/credit-buyers/groups/' + encodeURIComponent(group.id) + '/limit', {
+        method: 'PATCH', body: JSON.stringify({ creditLimit: value }),
+      });
+      setEditing(false); onChanged();
+    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  };
+  const limit = group.creditLimitPaise;
+  return <div className="credit-limit-controls">
+    <span>Credit limit <b>{limit == null ? 'No limit' : money(limit / 100)}</b></span>
+    {limit != null && <span>Available <b>{money(Math.max(0, limit - group.usedPaise) / 100)}</b></span>}
+    {canEdit && group.limitEditable && !editing && <button type="button" className="button button-quiet button-small"
+      onClick={() => { setValue(limit == null ? '' : String(limit / 100)); setError(''); setEditing(true); }}>Set limit</button>}
+    {canEdit && !group.limitEditable && <small>Edit individual limits in Accounts.</small>}
+    {editing && <form className="credit-limit-form" onSubmit={save}>
+      <label className="field"><span>Pay-later limit (₹)</span><input type="number" min="0" max="10000000000" step="0.01"
+        placeholder="No limit" value={value} onChange={event => setValue(event.target.value)} /></label>
+      <small>Blank means no limit. Zero blocks new pay-later sales.</small>
+      <button className="button button-primary button-small" disabled={busy}>Save limit</button>
+      <button type="button" className="button button-quiet button-small" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </form>}
+  </div>;
+}
+
 function BuyerCard({ buyer, api, onChanged, admin }) {
   const [upiOpen, setUpiOpen] = useState(false);
   const [mode, setMode] = useState('');
@@ -159,6 +192,7 @@ export function CreditBuyersPage({ api, user }) {
       : <div className="credit-groups">{data.items.map(group => <section className="credit-group" key={group.id + '-' + revision}>
         <header className="credit-group-header"><div><strong>{group.name}</strong><small>{group.phoneEnding ? `Phone ending ${group.phoneEnding} · ` : ''}{group.orders.length} credit sale{group.orders.length === 1 ? '' : 's'}</small></div>
           <div><small>Combined outstanding{group.pending ? ` · ${group.pending} awaiting approval` : ''}</small><b>{money(group.due)}</b></div></header>
+        <BuyerLimit group={group} api={api} canEdit={['Admin', 'Store Manager'].includes(user?.role)} onChanged={() => setRevision(n => n + 1)} />
         <div className="credit-buyer-list">{group.orders.map(buyer => <BuyerCard key={buyer.id} buyer={buyer} api={api} admin={user?.role === 'Admin'} onChanged={() => setRevision(n => n + 1)} />)}</div>
       </section>)}</div>}
     <p className="credit-sharing-note">WhatsApp opens a prepared message to the buyer. Review and send it in WhatsApp.</p>

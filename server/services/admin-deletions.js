@@ -1,3 +1,4 @@
+import { StockTransfer } from '../models/StockTransfer.js';
 import { AdminDeletion } from '../models/AdminDeletion.js';
 import { UpiRequest } from '../models/UpiRequest.js';
 import { removeReturnStock, applySalesReturnStock } from './party-returns.js';
@@ -227,6 +228,7 @@ export function createAdminDeletionService(context) {
         if (type === 'products') {
           if (row.locations?.some(l => Number(l.reserved || 0) > 0) || await Order.exists({ 'items.productId': row._id,
             status: { $in: ['pending_approval', 'ready_to_pack', 'accepted', 'packing'] } }).session(session)) throw fail('This product is used by an open order. Resolve that order first.');
+          if (await StockTransfer.exists({ status: 'pending', 'items.productId': recordId }).session(session)) throw fail('Resolve pending stock transfers for this product first.');
           if (await PartyPosting.exists({ 'returnItem.sku': row.sku }).session(session)) throw fail('Remove linked return entries first.');
         }
         if (type === 'notes' && await TransactionNote.exists({ reversesId: recordId }).session(session)) throw fail('Remove the reversing note first.');

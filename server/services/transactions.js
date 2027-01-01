@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { effectiveInvoiceDay } from '../../shared/sale-dates.js';
 import { purchaseSettlement } from './purchase-entries.js';
+import { returnInvoiceNumber } from './return-invoices.js';
 
 export const WAREHOUSES = ['KG', 'SPB', 'BG', 'PB'];
 const DAY = 86400000, IST = 330 * 60000, CAP = 5000;
@@ -55,7 +57,7 @@ export function transactionRows({ orders = [], purchases = [], notes = [], links
   for (const order of orders) {
     const id = String(order._id || order.id), ref = order.invoiceNumber || order.orderNumber;
     if (view === 'documents') {
-      add('sale-' + id, order.approvedAt || order.createdAt, order.warehouse, 'credit', paise(order.total), 'Sales invoice', ref,
+      add('sale-' + id, effectiveInvoiceDay(order), order.warehouse, 'credit', paise(order.total), 'Sales invoice', ref,
         order.customer?.name, order.orderNumber);
     } else {
       const payments = order.creditPayments || [];
@@ -107,7 +109,7 @@ export function transactionRows({ orders = [], purchases = [], notes = [], links
       : p.kind === 'receipt' ? 'Party receipt' : 'Party payment', p.reference, p.partyName, p.method || p.reason);
   if (view === 'documents') for (const p of partyPayments) add('party-' + String(p._id), p.date, p.warehouse,
     p.kind === 'sales_return' ? 'debit' : 'credit', p.amountPaise, p.kind === 'sales_return' ? 'Sales return' : 'Purchase return',
-    p.reference, p.partyName, p.returnItem?.sku || p.reason);
+    returnInvoiceNumber(p) || p.reference, p.partyName, p.returnItem?.sku || p.reason);
   return rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
@@ -118,7 +120,10 @@ export async function loadTransactions(context, scope, range, view, filter = {})
   const orderStatus = { $in: ['ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed'] };
   const purchaseStatus = { $in: ['received', 'direct_sent'] };
   const orderDates = view === 'cash' ? [{ createdAt: date }, { 'creditPayments.receivedAt': date }, { updatedAt: date }]
-    : [{ createdAt: date }, { approvedAt: date }];
+    : [{ invoiceIssueDate: { $gte: range.start, $lte: range.end } },
+      { invoiceIssueDate: { $in: ['', null] }, saleDate: { $gte: range.start, $lte: range.end } },
+      { invoiceIssueDate: { $in: ['', null] }, saleDate: { $in: ['', null] }, createdAt: date },
+      { invoiceIssueDate: { $in: ['', null] }, saleDate: { $in: ['', null] }, approvedAt: date }];
   const purchaseDates = view === 'cash' ? [{ 'supplierPayments.recordedAt': date }, { 'customerPayments.recordedAt': date }]
     : [{ createdAt: date }, { reviewedAt: date }];
   const limited = query => query.sort({ createdAt: -1, _id: -1 }).limit(CAP + 1).maxTimeMS(8000).lean();

@@ -10,7 +10,7 @@ test('party validation, exact matching and role scope', () => {
   assert.ok(!exactNamePattern('A (India) + Co').test('A India Co'));
   assert.ok(supportsParty({ type: 'both', active: true }, 'supplier'));
   assert.ok(!supportsParty({ type: 'customer', active: false }, 'customer'));
-  assert.deepEqual(accountScope({ role: 'Store Manager', warehouse: 'KG' }), { warehouse: 'KG' });
+  assert.deepEqual(accountScope({ role: 'Store Manager', warehouse: 'KG' }), {});
   assert.equal(accountScope({ role: 'Sales Person', warehouse: 'KG' }), null);
 });
 

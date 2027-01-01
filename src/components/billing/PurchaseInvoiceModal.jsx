@@ -2,7 +2,7 @@ import { Modal } from '../Modal.jsx';
 import { warehouses } from '../../data.js';
 import { InvoiceDocument, invoiceDate } from './InvoiceDocument.jsx';
 
-export function PurchaseInvoiceModal({ entry, onClose, ledgerContext, onRecordPayment }) {
+export function PurchaseInvoiceModal({ entry, onClose, ledgerContext, onRecordPayment, accountId }) {
   const lines = entry.items?.length ? entry.items : [entry];
   const balance = entry.settlement.supplier;
   const warehouse = warehouses.find(item => item.code === entry.warehouse)?.name || entry.warehouse;
@@ -21,7 +21,7 @@ export function PurchaseInvoiceModal({ entry, onClose, ledgerContext, onRecordPa
           gstIncluded: true, lineTotal: Math.round(Number(line.unitCost) * 100) * Number(line.quantity) / 100,
           detail: [line.brand, category].filter(Boolean).join(' · ') };
       })}
-      archiveDocument={entry.id ? { type: 'purchases', id: entry.id } : null}
+      archiveDocument={entry.id ? { type: 'purchases', id: entry.id, accountId } : null}
       totals={[]} grandLabel="Purchase total · incl. tax" grandTotal={balance.totalPaise / 100}
       payment={[{ label: 'Paid to supplier', value: balance.paidPaise / 100 },
         { label: 'Outstanding', value: balance.duePaise / 100, emphasis: true }]}

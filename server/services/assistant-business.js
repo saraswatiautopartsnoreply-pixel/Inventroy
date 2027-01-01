@@ -1,3 +1,4 @@
+import { hasManagerPermission } from '../../shared/manager-permissions.js';
 import { assistantWindow, isAssistantPeriod, isLanguageFollowup } from './inventory-assistant.js';
 import { creditBalance, creditScope, indiaDate } from './credit-buyers.js';
 import { groupCreditOrders, loadCreditOrderMetadata } from './checkout-credit.js';
@@ -34,6 +35,8 @@ export async function businessReport(context, user, input) {
   const args = validateBusinessArgs(input);
   if (!args) return { error: 'Invalid business report parameters.' };
   const { area, status, query, warehouse, side } = args;
+  if ((area === 'credit' && !hasManagerPermission(user, 'creditBuyers')) || (area === 'purchases' && !hasManagerPermission(user, 'purchases')))
+    return { error: 'This report is disabled by your administrator.' };
   const scope = area === 'credit' ? creditScope(user) : area === 'purchases' ? purchaseScope(user) : orderScope(user);
   if (!scope || (warehouse !== 'ALL' && scope.warehouse && scope.warehouse !== warehouse)) return { error: 'Your role cannot access this report or warehouse.' };
   const effective = { ...scope, ...(warehouse !== 'ALL' ? { warehouse } : {}) };

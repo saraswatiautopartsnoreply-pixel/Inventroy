@@ -16,6 +16,7 @@ import { registerSalesRoutes } from './sales.js';
 import { registerOrderListRoutes } from './order-list.js';
 import { registerCreditBuyerRoutes } from './credit-buyers.js';
 import { registerPurchaseRoutes } from './purchase-entries.js';
+import { registerStockTransferRoutes } from './stock-transfers.js';
 import { registerInventoryAssistantRoutes } from './inventory-assistant.js';
 import { registerPackingRoutes } from './packing.js';
 import { registerIntegrationRoutes } from './integrations.js';
@@ -39,6 +40,7 @@ export function registerApplicationRoutes(routeContext) {
   registerSalesRoutes(routeContext);
   registerCreditBuyerRoutes(routeContext);
   registerPurchaseRoutes(routeContext);
+  registerStockTransferRoutes(routeContext);
   registerInventoryAssistantRoutes(routeContext);
   registerPackingRoutes(routeContext);
   registerIntegrationRoutes(routeContext);

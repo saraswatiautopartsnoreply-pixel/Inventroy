@@ -3,6 +3,7 @@ import { UpiRequest } from './models/UpiRequest.js';
 import { AdminDeletion } from './models/AdminDeletion.js';
 import { backfillPartyAccountIdentity } from './services/party-account-indexes.js';
 import { InvoiceArchive } from './models/InvoiceArchive.js';
+import { StockTransfer } from './models/StockTransfer.js';
 import { sweepExpiredInvoiceArchives } from './services/invoice-archive.js';
 
 export function createServerLifecycle(dependencies, state, services) {
@@ -21,6 +22,7 @@ export function createServerLifecycle(dependencies, state, services) {
       const oldTtlIndex = mediaIndexes.find((index) => index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined);
       if (oldTtlIndex) await mediaCollection.dropIndex(oldTtlIndex.name);
       await backfillPartyAccountIdentity(PartyAccount);
+      await StockTransfer.createIndexes();
       await Promise.all([Product.createIndexes(), ProductCounter.createIndexes(), PurchaseEntry.createIndexes(), User.createIndexes(), Order.createIndexes(), PaymentLink.createIndexes(), UpiRequest.createIndexes(), AdminDeletion.createIndexes(), TransactionNote.createIndexes(), PartyAccount.createIndexes(), PartyPosting.createIndexes(), Rack.createIndexes(), SystemSetting.createIndexes(), PackingPhoto.createIndexes(), PushSubscription.createIndexes(), ActivityEvent.createIndexes(), UserSession.createIndexes(), PasskeyCredential.createIndexes(), PasskeyChallenge.createIndexes(), InvoiceArchive.createIndexes()]);
       if (process.env.BOOTSTRAP_ADMIN_EMAIL && process.env.BOOTSTRAP_ADMIN_PASSWORD) {
         const email = process.env.BOOTSTRAP_ADMIN_EMAIL.toLowerCase();

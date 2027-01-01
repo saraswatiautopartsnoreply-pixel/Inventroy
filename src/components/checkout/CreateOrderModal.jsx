@@ -9,8 +9,10 @@ import { Modal } from '../Modal.jsx';
 import { useCreditBuyerWarning } from './CreditBuyerWarning.jsx';
 import { PricingHistoryPanel } from './PricingHistoryPanel.jsx';
 import { CartProductPicker } from './CartProductPicker.jsx';
+import { SaleDateFields, useSaleDates } from './SaleDateFields.jsx';
 
 export function CreateOrderModal({ products, cartItems = [], packers, loading, initialWarehouse, user, salesRequest = false, allowZeroStockSales, onWarehouseChange, onClose, onSave }) {
+  const dates = useSaleDates();
   const { confirmCreditBuyer, warning } = useCreditBuyerWarning();
   const nextLineId = useRef(0);
   const makeLine = (values = {}) => ({ lineId: ++nextLineId.current, sku: '', quantity: 1, unitPrice: '', priceIncludesGst: false, gstRate: 18, noGst: false, complimentarySale: false, updateCatalogPrice: false, ...values });
@@ -49,7 +51,7 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
     try {
       const buyerChoice = await confirmCreditBuyer(customer, paymentMethod === 'upi_link' ? 'credit' : paymentMethod, useAccount);
       if (!buyerChoice) return;
-      await onSave({ warehouse, ...(salesRequest ? {} : counterSale ? { counterSale: true } : { packerId }), customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}),
+      await onSave({ warehouse, saleDate: dates.saleDate, invoiceIssueDate: dates.invoiceIssueDate, ...(salesRequest ? {} : counterSale ? { counterSale: true } : { packerId }), customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}),
         items: items.map(({ lineId: _lineId, ...item }) => ({ ...item, ...(item.noGst ? { gstRate: 0, priceIncludesGst: false } : {}), quantity: Number(item.quantity), unitPrice: Number(item.unitPrice || 0) })),
         discountAmount: Number(discountAmount), shippingAmount: Number(shippingAmount), paymentMethod,
         ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: paymentMethod === 'upi_link' ? 0 : amountPaid === '' ? undefined : Number(amountPaid) });
@@ -60,6 +62,7 @@ export function CreateOrderModal({ products, cartItems = [], packers, loading, i
       <section className="checkout-section">
         <h3>Sale details</h3>
         <div className="checkout-details">
+          <SaleDateFields dates={dates} />
           {!useAccount && <label className="field"><span>Customer name</span><input autoFocus required value={customer.name} onChange={event => setCustomer({ ...customer, name: event.target.value })} placeholder="Customer or company" /></label>}
           <label className="field"><span>Warehouse</span><select value={warehouse} onChange={event => { setWarehouse(event.target.value); setPackerId(''); if (!salesRequest) onWarehouseChange(event.target.value); }}>{warehouseOptions.map(location => <option key={location.code} value={location.code}>{location.code} - {location.name}</option>)}</select></label>
           {!salesRequest && <div className="checkout-packer-choice">{!counterSale && <label className="field"><span>Packer</span><select required value={packerId} disabled={loading || !packers.length} onChange={event => setPackerId(event.target.value)}><option value="">{loading ? 'Loading packers...' : 'Select a packer'}</option>{packers.map(packer => <option key={packer.id} value={packer.id}>{packer.name}</option>)}</select></label>}

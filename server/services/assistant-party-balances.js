@@ -1,3 +1,4 @@
+import { hasManagerPermission } from '../../shared/manager-permissions.js';
 import { accountScope, escapePattern, partyLedgerRows } from './party-accounts.js';
 import { assistantWindow, isLanguageFollowup } from './inventory-assistant.js';
 import { explicitPartyQuery } from './assistant-party-query.js';
@@ -84,6 +85,7 @@ async function loadPartyLedger(context, user, input) {
 }
 
 export async function partyBalanceReport(context, user, input, language = 'en') {
+  if (!hasManagerPermission(user, 'accounts')) return { error: 'Accounts access is disabled by your administrator.' };
   const plan = validatePartyBalancePlan(input);
   const ledger = await loadPartyLedger(context, user, plan);
   if (ledger.error) return ledger;

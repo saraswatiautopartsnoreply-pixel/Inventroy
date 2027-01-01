@@ -27,7 +27,7 @@ export async function loadCreditOrderMetadata(context, scope, includePending = f
   if (context.dataSource === 'mongodb') {
     return context.Order.find({ ...scope, $or: [{ creditSale: true }, { paymentMethod: 'credit' }],
       status: { $nin: includePending ? ['cancelled', 'rejected'] : ['cancelled', 'rejected', 'pending_approval'] }, paymentStatus: { $ne: 'refunded' } })
-      .select('customer creditBuyerId creditSale paymentMethod paymentStatus status total amountPaid createdAt orderNumber invoiceNumber creditDueDate')
+      .select('customer customerAccountId creditBuyerId creditLimitPaise creditSale paymentMethod paymentLinkPreference paymentStatus status total amountPaid createdAt orderNumber invoiceNumber creditDueDate')
       .maxTimeMS(10000).lean();
   }
   return (context.demoOrders || []).filter(order => Object.entries(scope).every(([key, value]) => String(order[key]) === String(value)));
@@ -46,8 +46,9 @@ export function groupCreditOrders(orders, includePending = false) {
   for (const order of ordered) {
     const customer = order.customer || {};
     const phone = phoneKey(customer.phone), gstin = gstKey(customer.gstin), id = idOf(order);
-    if (!phone && !gstin && !order.creditBuyerId) { unnamed.push(order); continue; }
-    const keys = [id && 'id:' + id, order.creditBuyerId && 'id:' + order.creditBuyerId, phone && 'p:' + phone, gstin && 'g:' + gstin].filter(Boolean);
+    if (!phone && !gstin && !order.creditBuyerId && !order.customerAccountId) { unnamed.push(order); continue; }
+    const keys = [id && 'id:' + id, order.creditBuyerId && 'id:' + order.creditBuyerId,
+      order.customerAccountId && 'a:' + order.customerAccountId, phone && 'p:' + phone, gstin && 'g:' + gstin].filter(Boolean);
     const linked = [...new Set(keys.map(key => byKey.get(key)).filter(Boolean))];
     const group = linked[0] || { keys: new Set(), orders: [] };
     if (!linked.length) groups.push(group);
@@ -78,7 +79,8 @@ export function groupCreditOrders(orders, includePending = false) {
 export function checkoutCreditMatches(orders, identity) {
   return groupCreditOrders(orders).flatMap(group => {
     const outstanding = group.orders.filter(order => creditBalance(order) > 0);
-    const matched = outstanding.filter(order => {
+    const hasLimit = group.orders.some(order => order.creditLimitPaise != null);
+    const matched = (hasLimit ? group.orders : outstanding).filter(order => {
       const customer = order.customer || {};
       return (identity.phone && phoneKey(customer.phone) === identity.phone) || (identity.gstin && gstKey(customer.gstin) === identity.gstin)
         || (identity.name && nameKey(customer.name) === identity.name);

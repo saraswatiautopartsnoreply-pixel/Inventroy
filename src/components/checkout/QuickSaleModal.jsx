@@ -9,8 +9,10 @@ import { Modal } from '../Modal.jsx';
 import { useCreditBuyerWarning } from './CreditBuyerWarning.jsx';
 import { GstRateControl } from './GstRateControl.jsx';
 import { PricingHistoryPanel } from './PricingHistoryPanel.jsx';
+import { SaleDateFields, useSaleDates } from './SaleDateFields.jsx';
 
 export function QuickSaleModal({ product, packers, loading, allowZeroStockSales, salesRequest, user, onWarehouseChange, onClose, onSave }) {
+  const dates = useSaleDates();
   const { confirmCreditBuyer, warning } = useCreditBuyerWarning();
   const stockLocations = product.locations.filter((location) => Number(location.qty || 0) - Number(location.reserved || 0) > 0);
   const [warehouse, setWarehouse] = useState(user?.role === 'Store Manager' ? (user.warehouse || 'KG') : (stockLocations[0]?.warehouse || user?.warehouse || 'KG'));
@@ -61,7 +63,7 @@ export function QuickSaleModal({ product, packers, loading, allowZeroStockSales,
       const customer = { email: useAccount ? account?.email || '' : '', name: customerName.trim(), address: customerAddress.trim(), gstin: customerGstin.trim(), phone: customerPhone.trim() };
       const buyerChoice = await confirmCreditBuyer(customer, paymentMethod === 'upi_link' ? 'credit' : paymentMethod, useAccount);
       if (!buyerChoice) return;
-      await onSave({ warehouse, customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}), items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded: !noGst && gstIncluded, gstRate: effectiveRate, noGst, complimentarySale, updateCatalogPrice }], discountAmount, paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay', 'upi_link'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : counterSale ? { counterSale: true } : { packerId }) });
+      await onSave({ warehouse, saleDate: dates.saleDate, invoiceIssueDate: dates.invoiceIssueDate, customer, ...buyerChoice, ...(useAccount ? { customerAccountId: account.id } : {}), items: [{ sku: product.sku, quantity: Number(quantity), unitPrice: numericPrice, gstIncluded: !noGst && gstIncluded, gstRate: effectiveRate, noGst, complimentarySale, updateCatalogPrice }], discountAmount, paymentMethod, ...(paymentMethod === 'credit' ? { creditDueDate } : {}), amountPaid: ['credit', 'razorpay', 'upi_link'].includes(paymentMethod) ? 0 : total, ...(salesRequest ? {} : counterSale ? { counterSale: true } : { packerId }) });
     }
     catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
@@ -75,6 +77,7 @@ export function QuickSaleModal({ product, packers, loading, allowZeroStockSales,
       if (index >= 0 && index < fields.length - 1) fields[index + 1].focus();
     }}>
       <div className="quick-sale-product"><span className="quick-sale-icon"><ShoppingCart size={20} /></span><div><strong>{productDisplayName(product)}</strong><small>{product.brand} · {product.sku} · {noGst ? 'No GST' : gstIncluded ? `GST ${gstRate}% included` : `plus ${gstRate}% GST`}</small></div><b>{fmt(numericPrice)}</b></div>
+      <SaleDateFields dates={dates} />
       <AccountCustomerChoice enabled={useAccount} onToggle={enabled => { setUseAccount(enabled); if (!enabled) setAccount(null); }} account={account} onChange={selectAccount} />
       {!useAccount && <><label className="field"><span>Customer</span><input autoFocus value={customerName} onChange={(event) => setCustomerName(event.target.value)} required /></label>
       <label className="field"><span>Customer phone <small>Optional</small></span><input type="tel" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="Contact number" maxLength={40} /></label>

@@ -1,6 +1,8 @@
+import { canManage } from '../middleware/roles.js';
 import { PartyAccount, PartyPosting } from '../models/PartyAccount.js';
 import { applySalesReturnStock, removeReturnStock, returnAmount, returnLines } from '../services/party-returns.js';
 import { escapePattern } from '../services/party-accounts.js';
+import { returnInvoiceNumber } from '../services/return-invoices.js';
 
 const validId = v => /^[a-f\d]{24}$/i.test(String(v || ''));
 const uuid = v => /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(String(v || ''));
@@ -13,7 +15,7 @@ export function registerPartyReturnRoutes(context) {
     : { supplierAccountId: account, status: 'received', delivery: 'store' };
   const modelFor = type => type === 'sales' ? Order : PurchaseEntry;
   const allowed = (req, res) => {
-    if (req.user.role !== 'Admin') { res.status(403).json({ error: 'Admin access required.' }); return false; }
+    if (!canManage(req.user)) { res.status(403).json({ error: 'Manager access required.' }); return false; }
     if (context.dataSource !== 'mongodb') { res.status(503).json({ error: 'Returns require a transactional MongoDB connection.' }); return false; }
     return true;
   };
@@ -70,9 +72,11 @@ export function registerPartyReturnRoutes(context) {
         if (sourceType === 'sales') applySalesReturnStock(product, source.warehouse, quantity, rack);
         else if (!removeReturnStock(product, source.warehouse, quantity)) throw fail('Insufficient unreserved stock in this warehouse.');
         await product.save({ session });
+        const id = new mongoose.Types.ObjectId(), date = new Date();
+        const kind = sourceType === 'sales' ? 'sales_return' : 'purchase_return';
         [posting] = await PartyPosting.create([{
-          accountId: req.params.id, warehouse: source.warehouse, date: new Date(),
-          kind: sourceType === 'sales' ? 'sales_return' : 'purchase_return',
+          _id: id, returnInvoiceNumber: returnInvoiceNumber({ _id: id, date, kind }),
+          accountId: req.params.id, warehouse: source.warehouse, date, kind,
           side: sourceType === 'sales' ? 'credit' : 'debit', amountPaise,
           reference: source.invoiceNumber || source.number || source.orderNumber, reason, requestId,
           returnItem: { sourceType, sourceId, lineIndex, sku: line.sku, quantity },

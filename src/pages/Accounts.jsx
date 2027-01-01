@@ -14,11 +14,12 @@ const money = paise => '₹' + (Math.abs(Number(paise || 0)) / 100).toLocaleStri
 const balance = value => money(value) + (value > 0 ? ' Dr' : value < 0 ? ' Cr' : '');
 const dateLabel = value => new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 const ledgerTypeLabel = kind => ['Sales invoice', 'Purchase customer sale'].includes(kind) ? 'Sale' : kind;
-const blank = () => ({ name: '', type: 'customer', phone: '', email: '', gstin: '', address: '', notes: '', contactPerson: '', paymentTerms: '', active: true });
+const blank = () => ({ name: '', type: 'customer', phone: '', email: '', gstin: '', address: '', notes: '', contactPerson: '', paymentTerms: '', creditLimit: '', active: true });
 const financialStart = () => { const today = todayInIndia(); return (Number(today.slice(0, 4)) - (today.slice(5, 7) < '04' ? 1 : 0)) + '-04-01'; };
 
 function AccountForm({ account, onClose, onSaved }) {
-  const [form, setForm] = useState(() => ({ ...blank(), ...account }));
+  const [form, setForm] = useState(() => ({ ...blank(), ...account,
+    creditLimit: account?.creditLimitPaise == null ? '' : String(account.creditLimitPaise / 100) }));
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const change = (key, value) => setForm(old => ({ ...old, [key]: value }));
   const field = (key, label, props = {}) => <label className="field"><span>{label}</span><input value={form[key] || ''} onChange={e => change(key, e.target.value)} {...props} /></label>;
@@ -34,9 +35,11 @@ function AccountForm({ account, onClose, onSaved }) {
       {field('phone', 'Phone', { type: 'tel', maxLength: 40 })}{field('email', 'Email', { type: 'email', maxLength: 200 })}
       {field('gstin', 'GSTIN', { maxLength: 15, onChange: e => change('gstin', e.target.value.toUpperCase()) })}
       {field('contactPerson', 'Contact person', { maxLength: 160 })}{field('paymentTerms', 'Payment terms', { maxLength: 200, placeholder: 'e.g. 30 days' })}
+      {field('creditLimit', 'Pay-later credit limit (₹)', { type: 'number', min: 0, max: 10000000000, step: '0.01', placeholder: 'No limit' })}
       {field('address', 'Billing / delivery address', { maxLength: 500 })}
       {field('notes', 'Notes', { maxLength: 1000 })}
     </div>
+    <small>Leave the credit limit blank for no limit. Set 0 to stop new pay-later sales.</small>
     <label className="inline-check"><input type="checkbox" checked={form.active} onChange={e => change('active', e.target.checked)} /> Active account</label>
     {error && <p className="form-error" role="alert">{error}</p>}
     <footer className="account-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>Save account</button></footer></form>
@@ -83,10 +86,11 @@ function ReverseForm({ account, postingId, onClose, onSaved }) {
 
 export function AccountsPage({ user }) {
   const admin = user.role === 'Admin';
+  const canManage = admin || user.role === 'Store Manager';
   const [search, setSearch] = useState(''), [type, setType] = useState('all'), [inactive, setInactive] = useState(false);
   const [listPage, setListPage] = useState(1), [list, setList] = useState(null), [selected, setSelected] = useState(null);
   const [from, setFrom] = useState(financialStart), [to, setTo] = useState(todayInIndia);
-  const [warehouse, setWarehouse] = useState(user.warehouse && !admin ? user.warehouse : 'all');
+  const [warehouse, setWarehouse] = useState('all');
   const [page, setPage] = useState(1), [ledger, setLedger] = useState(null), [revision, setRevision] = useState(0);
   const [listError, setListError] = useState(''), [error, setError] = useState('');
   const [modal, setModal] = useState(''), [reverseId, setReverseId] = useState('');
@@ -143,7 +147,7 @@ export function AccountsPage({ user }) {
   const move = (setter, value) => { setter(value); setPage(1); };
   return <main className="accounts-page">
     <header className="account-heading"><div><span className="account-eyebrow"><BookOpen size={16} /> Finance</span><h1>Accounts</h1></div>
-      {admin && <button className="button button-primary" onClick={() => setModal('new')}><Plus size={16} /> New account</button>}</header>
+      {canManage && <button className="button button-primary" onClick={() => setModal('new')}><Plus size={16} /> New account</button>}</header>
     <section className="account-ledger">
       <div className="account-toolbar">
         <details className="account-chooser" ref={chooserRef}>
@@ -166,26 +170,28 @@ export function AccountsPage({ user }) {
         </details>
         {selected && <details className="account-party-details"><summary>Party details</summary>
           <div><strong>{selected.name}</strong><small>{types[selected.type]} · {selected.code}{!selected.active && ' · Inactive'}</small>
+            <small>Credit limit: {selected.creditLimitPaise == null ? 'No limit' : money(selected.creditLimitPaise)}</small>
             {[selected.contactPerson, selected.phone, selected.email, selected.gstin && 'GSTIN ' + selected.gstin, selected.address, selected.paymentTerms, selected.notes].filter(Boolean).map((value, i) => <small key={i}>{value}</small>)}</div>
         </details>}
-        {selected && admin && <div className="account-actions account-toolbar-actions">
+        {selected && canManage && <div className="account-actions account-toolbar-actions">
           <button className="button button-quiet button-small" onClick={() => setModal('edit')}>Edit party</button>
           <button className="button button-quiet button-small" onClick={() => setModal('receipt')}>Receive</button>
           <button className="button button-quiet button-small" onClick={() => setModal('payment')}>Pay</button>
           <button className="button button-quiet button-small" onClick={() => setModal('return')}>Return item</button>
           <button className="button button-quiet button-small" onClick={() => setModal('posting')}>Adjustment</button>
           <button className="button button-quiet button-small" disabled={linkBusy} onClick={() => linkHistory(false)}>Link history</button>
-          <AdminDeleteButton type="parties" id={selected.id} label={selected.name} onDeleted={() => { setSelected(null); setLedger(null); reload(); }} />
+          {admin && <AdminDeleteButton type="parties" id={selected.id} label={selected.name} onDeleted={() => { setSelected(null); setLedger(null); reload(); }} />}
         </div>}
       </div>
       {linkInfo && <div className="account-notice">{linkInfo.linked ? 'History linked. ' : 'Unlinked exact-name matches. Verify the party before linking. '}
+        {!linkInfo.linked && 'An existing buyer limit is retained if this account has no limit. '}
         Sales {linkInfo.counts.sales} · Purchases {linkInfo.counts.purchases} · Legacy buyer entries {linkInfo.counts.purchaseCustomers}
         {!linkInfo.linked && Object.values(linkInfo.counts).some(Boolean) && <button className="button button-primary button-small" disabled={linkBusy} onClick={() => linkHistory(true)}>Confirm linking</button>}</div>}
       <div className="account-filters">
         <label className="field"><span>From</span><input type="date" value={from} onChange={e => move(setFrom, e.target.value)} /></label>
         <label className="field"><span>To</span><input type="date" value={to} onChange={e => move(setTo, e.target.value)} /></label>
         <label className="field"><span>Warehouse</span><select value={warehouse} onChange={e => move(setWarehouse, e.target.value)}>
-          {admin && <option value="all">All warehouses</option>}{(admin ? warehouses : [user.warehouse]).filter(Boolean).map(w => <option key={w}>{w}</option>)}</select></label>
+          {canManage && <option value="all">All warehouses</option>}{(canManage ? warehouses : [user.warehouse]).filter(Boolean).map(w => <option key={w}>{w}</option>)}</select></label>
         <button className="button button-quiet button-small" onClick={reload}><RefreshCw size={15} /> Refresh</button>
       </div>
       {listError && !selected && <p className="form-error" role="alert">{listError}</p>}
@@ -204,7 +210,7 @@ export function AccountsPage({ user }) {
               <td className="account-reference-cell">{row.document ? <button type="button" className="account-document-link" onClick={() => setDocumentRow(row)}
                 aria-label={'View ' + ledgerTypeLabel(row.kind) + ' ' + (row.reference || row.document.id)}>{row.reference || row.document.id}<ArrowUpRight size={14} aria-hidden="true" /></button>
                 : row.reference || '—'}
-                {admin && row.reversibleId && <button className="button button-quiet button-small" onClick={() => { setReverseId(row.reversibleId); setModal('reverse'); }}>Reverse</button>}</td></tr>)}
+                {canManage && row.reversibleId && <button className="button button-quiet button-small" onClick={() => { setReverseId(row.reversibleId); setModal('reverse'); }}>Reverse</button>}</td></tr>)}
             {!ledger.items.length && <tr><td colSpan={7} className="account-no-rows">No postings in this period.</td></tr>}
           </tbody>
           <tfoot><tr><th colSpan={3}>Totals / closing balance</th><td>{money(ledger.debitPaise)}</td><td>{money(ledger.creditPaise)}</td><td>{balance(ledger.closingPaise)}</td><td /></tr></tfoot>

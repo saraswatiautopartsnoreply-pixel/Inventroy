@@ -110,3 +110,8 @@ html[data-theme="dark"] .credit-whatsapp { color: #7bdba2 !important; }
   .credit-entry-form { grid-template-columns: 1fr; }
   .credit-actions .button { min-height: 36px; }
 }
+.credit-limit-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.credit-limit-controls > span { display: inline-flex; gap: 6px; align-items: baseline; }
+.credit-limit-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; width: 100%; }
+.credit-limit-form .field { min-width: 150px; }
+.credit-limit-form small, .credit-limit-form .form-error { width: 100%; }

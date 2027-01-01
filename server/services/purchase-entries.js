@@ -1,3 +1,4 @@
+import { hasManagerPermission } from '../../shared/manager-permissions.js';
 import { splitOeNumbers } from '../../shared/oe-numbers.js';
 import { validCreditDate } from './credit-buyers.js';
 
@@ -45,6 +46,7 @@ export function purchasePaymentInput(body, duePaise) {
 }
 
 export function purchaseScope(user) {
+  if (!hasManagerPermission(user, 'purchases')) return null;
   if (user?.role === 'Admin') return {};
   if (user?.role === 'Store Manager' && PURCHASE_WAREHOUSES.includes(user.warehouse)) return { warehouse: user.warehouse };
   if (user?.role === 'Sales Person' && user.id) return { createdById: user.id };

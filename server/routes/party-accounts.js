@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { indiaDay } from '../../shared/sale-dates.js';
+import { canManage } from '../middleware/roles.js';
 import { PartyAccount, PartyPosting } from '../models/PartyAccount.js';
 import { accountInput, accountScope, exactNamePattern, escapePattern, ledgerRange, partyCode, partyLedgerRows,
   postingInput, summarizeLedger } from '../services/party-accounts.js';
@@ -12,7 +14,7 @@ const publicAccount = account => {
 };
 
 export function registerPartyAccountRoutes(context) {
-  const { app, requireAuth, Order, PurchaseEntry, TransactionNote } = context;
+  const { app, requireAuth, Order, PurchaseEntry, TransactionNote, mongoose } = context;
   const deny = res => res.status(403).json({ error: 'Account access required.' });
   const findAccount = id => validId(id) ? PartyAccount.findById(id).lean() : null;
 
@@ -36,7 +38,7 @@ export function registerPartyAccountRoutes(context) {
   });
   app.post('/api/accounts', requireAuth, async (req, res, next) => {
     try {
-      if (req.user.role !== 'Admin') return deny(res);
+      if (!canManage(req.user)) return deny(res);
       const input = accountInput(req.body);
       if (input.error) return res.status(400).json({ error: input.error });
       const account = await PartyAccount.create({ ...input.value, code: partyCode(), createdById: req.user.id });
@@ -45,7 +47,7 @@ export function registerPartyAccountRoutes(context) {
   });
   app.patch('/api/accounts/:id', requireAuth, async (req, res, next) => {
     try {
-      if (req.user.role !== 'Admin') return deny(res);
+      if (!canManage(req.user)) return deny(res);
       const input = accountInput(req.body);
       if (input.error) return res.status(400).json({ error: input.error });
       const account = validId(req.params.id) && await PartyAccount.findByIdAndUpdate(req.params.id, { $set: input.value },
@@ -69,9 +71,13 @@ export function registerPartyAccountRoutes(context) {
       const scoped = warehouse === 'all' ? scope : { warehouse };
       const id = String(account._id), max = 50000;
       const [orders, purchases, postings, notes] = await Promise.all([
-        Order.find({ ...scoped, customerAccountId: id, createdAt: { $lt: new Date(range.end) },
+        Order.find({ ...scoped, customerAccountId: id, $or: [
+          { invoiceIssueDate: { $gt: '', $lt: indiaDay(range.end) } },
+          { invoiceIssueDate: { $in: ['', null] }, saleDate: { $gt: '', $lt: indiaDay(range.end) } },
+          { invoiceIssueDate: { $in: ['', null] }, saleDate: { $in: ['', null] }, createdAt: { $lt: new Date(range.end) } }
+        ],
           status: { $in: ['ready_to_pack', 'accepted', 'packing', 'packed', 'shipped', 'completed'] } })
-          .select('customerAccountId warehouse status createdAt updatedAt approvedAt total amountPaid paymentMethod paymentStatus creditPayments invoiceNumber orderNumber').limit(max + 1).lean(),
+          .select('customerAccountId warehouse status createdAt updatedAt approvedAt saleDate invoiceIssueDate total amountPaid paymentMethod paymentStatus creditPayments invoiceNumber orderNumber').limit(max + 1).lean(),
         PurchaseEntry.find({ ...scoped, $or: [{ supplierAccountId: id }, { customerAccountId: id }],
           createdAt: { $lt: new Date(range.end) }, status: { $in: ['received', 'direct_sent'] } })
           .select('supplierAccountId customerAccountId warehouse status createdAt reviewedAt number supplierReference items.unitCost items.quantity unitCost quantity customerSaleTotal supplierMethod supplierPayments customerPayments').limit(max + 1).lean(),
@@ -106,7 +112,7 @@ export function registerPartyAccountRoutes(context) {
 
   app.post('/api/accounts/:id/postings', requireAuth, async (req, res, next) => {
     try {
-      if (req.user.role !== 'Admin') return deny(res);
+      if (!canManage(req.user)) return deny(res);
       const account = await findAccount(req.params.id);
       if (!account) return res.status(404).json({ error: 'Account not found.' });
       const input = postingInput(req.body, {});
@@ -124,7 +130,7 @@ export function registerPartyAccountRoutes(context) {
   });
   app.post('/api/accounts/:id/postings/:postingId/reverse', requireAuth, async (req, res, next) => {
     try {
-      if (req.user.role !== 'Admin') return deny(res);
+      if (!canManage(req.user)) return deny(res);
       if (!validId(req.params.id) || !validId(req.params.postingId)) return res.status(404).json({ error: 'Posting not found.' });
       const original = await PartyPosting.findOne({ _id: req.params.postingId, accountId: req.params.id, kind: { $in: ['opening', 'adjustment', 'receipt', 'payment'] } }).lean();
       const reason = String(req.body?.reason || '').trim();
@@ -138,11 +144,11 @@ export function registerPartyAccountRoutes(context) {
     } catch (error) { return next(error); }
   });
 
-  // Legacy matching is explicit and administrator-confirmed. Existing snapshots
+  // Legacy matching is explicit and confirmed by the operator. Existing snapshots
   // and linked records are never overwritten.
   app.post('/api/accounts/:id/link-history', requireAuth, async (req, res, next) => {
     try {
-      if (req.user.role !== 'Admin') return deny(res);
+      if (!canManage(req.user)) return deny(res);
       const account = await findAccount(req.params.id);
       if (!account) return res.status(404).json({ error: 'Account not found.' });
       const match = exactNamePattern(account.name), id = String(account._id);
@@ -155,7 +161,26 @@ export function registerPartyAccountRoutes(context) {
         [TransactionNote, { party: match, partyAccountId: unlinked, account: account.type === 'both' ? { $in: ['sales', 'purchases'] } : account.type === 'customer' ? 'sales' : 'purchases' }, 'partyAccountId', account.type !== 'other'],
       ].filter(([, , , enabled]) => enabled);
       const counts = { sales: 0, purchases: 0, purchaseCustomers: 0, notes: 0 };
+      if (req.body?.confirm === true && (account.type === 'customer' || account.type === 'both')) {
+        const session = await mongoose.startSession();
+        try {
+          await session.withTransaction(async () => {
+            const current = await PartyAccount.findOneAndUpdate({ _id: id }, { $inc: { creditVersion: 1 } }, { new: true, session }).lean();
+            if (!current) throw Object.assign(new Error('Account no longer exists.'), { status: 404 });
+            const salesFilter = filters.find(([model]) => model === Order)[1];
+            const legacy = await Order.find({ ...salesFilter, creditLimitPaise: { $type: 'number' } }).select('creditLimitPaise').session(session).lean();
+            const limits = [...new Set(legacy.map(order => order.creditLimitPaise))];
+            if (current.creditLimitPaise == null && limits.length > 1)
+              throw Object.assign(new Error('Historical credit limits differ. Set the account limit before linking.'), { status: 409 });
+            if (current.creditLimitPaise == null && limits.length === 1)
+              await PartyAccount.updateOne({ _id: id }, { $set: { creditLimitPaise: limits[0] } }, { session });
+            const result = await Order.updateMany(salesFilter, { $set: { customerAccountId: id }, $unset: { creditLimitPaise: '' } }, { session });
+            counts.sales = result.modifiedCount;
+          });
+        } finally { await session.endSession(); }
+      }
       for (const [model, filter, key] of filters) {
+        if (model === Order && req.body?.confirm === true) continue;
         const label = model === Order ? 'sales' : key === 'supplierAccountId' ? 'purchases' : key === 'partyAccountId' ? 'notes' : 'purchaseCustomers';
         if (req.body?.confirm === true) counts[label] = (await model.updateMany(filter, { $set: { [key]: id } })).modifiedCount;
         else counts[label] = await model.countDocuments(filter);
